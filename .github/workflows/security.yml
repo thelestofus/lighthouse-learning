@@ -26,9 +26,19 @@ jobs:
             zricethezav/gitleaks@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 \
             git --redact --log-opts=--all /src
 
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Resolve dependencies into the local Maven cache
+        run: mvn -B -q dependency:go-offline
+
       - name: Scan dependencies for known vulnerabilities
         run: |
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$HOME/.m2:/root/.m2:ro" \
             aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src
