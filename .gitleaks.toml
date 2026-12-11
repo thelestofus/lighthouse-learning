@@ -1,0 +1,8 @@
+title = "lighthouse"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic sentinel values that prove log redaction"
+paths = ['''src/test/java/com/lighthouse/[a-z]+/platform/logging/StructuredJsonLogFormatterTest\.java''']
