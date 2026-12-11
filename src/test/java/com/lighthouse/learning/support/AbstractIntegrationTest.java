@@ -12,13 +12,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 @SpringBootTest(properties = {"lighthouse.messaging.retry-delay=1s", "lighthouse.storage.access-key-id=test-access-key",
-        "lighthouse.storage.secret-access-key=test-secret-key"})
+        "lighthouse.storage.secret-access-key=test-secret-key", "lighthouse.integrations.client-secret=test-client-secret"})
 @Import(TestStorageConfiguration.class)
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {
@@ -29,9 +31,18 @@ public abstract class AbstractIntegrationTest {
     @ServiceConnection
     protected static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.4.1-alpine");
 
+    protected static final StubServices STUBS = StubServices.INSTANCE;
+
     static {
         POSTGRES.start();
         RABBIT.start();
+    }
+
+    @DynamicPropertySource
+    static void stubbedServices(DynamicPropertyRegistry registry) {
+        registry.add("lighthouse.security.issuer", STUBS::issuer);
+        registry.add("lighthouse.integrations.base-url", STUBS::baseUrl);
+        registry.add("lighthouse.compliance.base-url", STUBS::baseUrl);
     }
 
     @Autowired
@@ -55,7 +66,8 @@ public abstract class AbstractIntegrationTest {
                 + "learning.outbox_event, learning.audit_event, learning.approval_decision, learning.training_request, "
                 + "learning.approver, learning.idempotency_key, learning.course, learning.certification, learning.assignment, "
                 + "learning.path_assignment, learning.learning_path_module, learning.learning_path, learning.module_completion, "
-                + "learning.platform_access");
+                + "learning.platform_access, learning.reminder_recipient, learning.reminder");
+        STUBS.reset();
         storage.clear();
         admin.purgeQueue("learning.compliance-events", false);
         admin.purgeQueue("learning.compliance-events.dlq", false);

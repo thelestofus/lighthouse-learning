@@ -72,3 +72,9 @@ lighthouse:
     region: garage
     access-key-id: ${LEARNING_S3_ACCESS_KEY_ID}
     secret-access-key: ${LEARNING_S3_SECRET_ACCESS_KEY}
+  integrations:
+    base-url: ${LEARNING_INTEGRATIONS_URL:http://localhost:8083}
+    client-id: lighthouse-learning
+    client-secret: ${LEARNING_CLIENT_SECRET}
+  compliance:
+    base-url: ${LEARNING_COMPLIANCE_URL:http://localhost:8081}
