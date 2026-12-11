@@ -27,6 +27,11 @@ public class PeopleDirectory {
         return entries.findByEmailKey(emailKey.strip().toLowerCase(Locale.ROOT)).map(PersonDirectoryEntry::toPerson);
     }
 
+    @Transactional
+    public void lockPerson(UUID personId) {
+        entries.findLockedByPersonId(personId);
+    }
+
     @Transactional(readOnly = true)
     public Optional<String> emailKeyOf(UUID personId) {
         return entries.findById(personId).map(PersonDirectoryEntry::getEmailKey);

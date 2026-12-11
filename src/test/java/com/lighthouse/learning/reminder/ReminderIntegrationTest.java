@@ -9,11 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.lighthouse.learning.request.AbstractRequestIntegrationTest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -69,6 +75,31 @@ class ReminderIntegrationTest extends AbstractRequestIntegrationTest {
 
         assertThat(count("reminder")).isEqualTo(5);
         assertThat(notifications(EMPLOYEE, "REMINDER")).isEqualTo(5);
+    }
+
+    @RepeatedTest(10)
+    void acceptsExactlyFiveOfTenConcurrentSends() throws Exception {
+        CyclicBarrier start = new CyclicBarrier(10);
+        ExecutorService pool = Executors.newFixedThreadPool(10);
+        try {
+            List<Future<Integer>> attempts = new ArrayList<>();
+            for (int index = 0; index < 10; index++) {
+                String key = "key-parallel-" + index;
+                attempts.add(pool.submit(() -> {
+                    start.await();
+                    return send(manager(), key, DUE_BY, recipient(EMPLOYEE, DEADLINE)).andReturn().getResponse().getStatus();
+                }));
+            }
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> attempt : attempts) {
+                statuses.add(attempt.get());
+            }
+            assertThat(statuses.stream().filter(status -> status == 201).count()).isEqualTo(5);
+            assertThat(statuses.stream().filter(status -> status == 429).count()).isEqualTo(5);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(count("reminder")).isEqualTo(5);
     }
 
     @Test
