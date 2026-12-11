@@ -39,6 +39,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.CONTENT_TOO_LARGE, "payload-too-large", detail, null);
     }
 
+    public static ApiException badGateway(String problemType, String detail) {
+        return new ApiException(HttpStatus.BAD_GATEWAY, problemType, detail, null);
+    }
+
     public static ApiException tooManyRequests(String detail, long retryAfterSeconds) {
         return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "rate-limited", detail, Math.max(1, retryAfterSeconds));
     }

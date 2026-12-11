@@ -1,4 +1,4 @@
-package com.lighthouse.learning.request;
+package com.lighthouse.learning.platform.idempotency;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -11,7 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
-class IdempotencyService {
+public class IdempotencyService {
 
     static final Duration RETENTION = Duration.ofHours(24);
 
@@ -20,20 +20,20 @@ class IdempotencyService {
     private final Clock clock;
 
     @Transactional(propagation = Propagation.MANDATORY)
-    Optional<RequestView> replay(String subject, String idempotencyKey, String requestId) {
-        IdempotencyRecord.Key key = new IdempotencyRecord.Key(subject, idempotencyKey, requestId);
+    public <T> Optional<T> replay(String subject, String idempotencyKey, String scopeId, Class<T> responseType) {
+        IdempotencyRecord.Key key = new IdempotencyRecord.Key(subject, idempotencyKey, scopeId);
         Optional<IdempotencyRecord> found = records.findById(key);
         if (found.isPresent() && isExpired(found.get())) {
             records.delete(found.get());
             records.flush();
             return Optional.empty();
         }
-        return found.map(record -> mapper.readValue(record.getResponse(), RequestView.class));
+        return found.map(record -> mapper.readValue(record.getResponse(), responseType));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void remember(String subject, String idempotencyKey, String requestId, RequestView response) {
-        records.save(new IdempotencyRecord(subject, idempotencyKey, requestId, mapper.writeValueAsString(response),
+    public void remember(String subject, String idempotencyKey, String scopeId, Object response) {
+        records.save(new IdempotencyRecord(subject, idempotencyKey, scopeId, mapper.writeValueAsString(response),
                 clock.instant()));
     }
 

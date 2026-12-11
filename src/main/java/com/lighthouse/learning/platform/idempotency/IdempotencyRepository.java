@@ -1,4 +1,4 @@
-package com.lighthouse.learning.request;
+package com.lighthouse.learning.platform.idempotency;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 

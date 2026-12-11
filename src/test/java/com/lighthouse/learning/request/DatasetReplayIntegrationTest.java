@@ -116,7 +116,7 @@ class DatasetReplayIntegrationTest extends AbstractRequestIntegrationTest {
         UUID eventId = UUID.randomUUID();
 
         rabbit.send(MessagingNames.EVENTS_EXCHANGE, EVENT_TYPE,
-                TestEvents.datasetImported(eventId, "CERTIFICATIONS", true, List.of(Map.of("CertificationID", "CERT-1"))));
+                TestEvents.datasetImported(eventId, "SUPPLEMENTARY_ACTIVITY", true, List.of(Map.of("ActivityID", "ACT-1"))));
 
         Message dead = await().atMost(Duration.ofSeconds(30))
                 .until(() -> rabbit.receive(MessagingNames.COMPLIANCE_EVENTS_DEAD_LETTER_QUEUE), Objects::nonNull);

@@ -2,6 +2,7 @@ package com.lighthouse.learning.request;
 
 import com.lighthouse.learning.people.Person;
 import com.lighthouse.learning.platform.audit.AuditService;
+import com.lighthouse.learning.platform.idempotency.IdempotencyService;
 import com.lighthouse.learning.platform.logging.OperationLog;
 import com.lighthouse.learning.platform.security.AuthenticatedUser;
 import com.lighthouse.learning.platform.web.ApiException;
@@ -33,7 +34,7 @@ class DecisionRecorder {
     RequestView decide(AuthenticatedUser user, Person decider, String requestId, DecisionCommand command,
             String idempotencyKey) {
         OperationLog operation = OperationLog.start(log, "request.decide");
-        Optional<RequestView> replay = idempotency.replay(user.subject(), idempotencyKey, requestId);
+        Optional<RequestView> replay = idempotency.replay(user.subject(), idempotencyKey, requestId, RequestView.class);
         if (replay.isPresent()) {
             operation.write("replayed", Map.of("requestId", requestId));
             return replay.get();

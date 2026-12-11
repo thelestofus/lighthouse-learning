@@ -12,7 +12,8 @@ public final class LogFields {
             "rowsRead", "recordsCreated", "recordsUpdated", "recordsUnchanged", "rowsRejected", "rowsWithWarnings",
             "errorClass", "dependency", "objectKey", "role", "reason", "limit", "retryAfterSeconds",
             "model", "tool", "inputTokens", "outputTokens", "count", "attempt",
-            "courseId", "requestId", "datasetType", "stage", "state", "recordsSkipped", "recordsRejected");
+            "courseId", "requestId", "datasetType", "stage", "state", "recordsSkipped", "recordsRejected",
+            "certificationId", "assignmentId", "pathId", "sizeBytes");
 
     private LogFields() {
     }

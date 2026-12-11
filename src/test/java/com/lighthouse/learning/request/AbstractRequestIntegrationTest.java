@@ -1,18 +1,25 @@
 package com.lighthouse.learning.request;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.lighthouse.learning.platform.messaging.MessagingNames;
 import com.lighthouse.learning.support.AbstractIntegrationTest;
+import com.lighthouse.learning.support.TestEvents;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-abstract class AbstractRequestIntegrationTest extends AbstractIntegrationTest {
+public abstract class AbstractRequestIntegrationTest extends AbstractIntegrationTest {
 
     protected static final UUID EMPLOYEE = UUID.fromString("00000000-0000-0000-0000-0000000000e1");
     protected static final UUID MANAGER = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
@@ -116,6 +123,21 @@ abstract class AbstractRequestIntegrationTest extends AbstractIntegrationTest {
         Integer total = jdbc.queryForObject(
                 "SELECT count(*) FROM learning.notification WHERE recipient_person_id = ? AND type = ?", Integer.class,
                 recipient, type);
+        return total == null ? 0 : total;
+    }
+
+    protected void importDataset(String datasetType, boolean initialLoad, List<Map<String, String>> rows) {
+        rabbit.send(MessagingNames.EVENTS_EXCHANGE, "compliance.dataset.imported",
+                TestEvents.datasetImported(UUID.randomUUID(), datasetType, initialLoad, rows));
+    }
+
+    protected void awaitEvents(int events) {
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(count("processed_event")).isEqualTo(events));
+    }
+
+    protected int outboxEvents(String eventType) {
+        Integer total = jdbc.queryForObject("SELECT count(*) FROM learning.outbox_event WHERE event_type = ?", Integer.class,
+                eventType);
         return total == null ? 0 : total;
     }
 }

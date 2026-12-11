@@ -1,19 +1,19 @@
-package com.lighthouse.learning.request;
+package com.lighthouse.learning.dataset;
 
 import com.lighthouse.learning.platform.audit.AuditService;
 import com.lighthouse.learning.platform.logging.OperationLog;
 import java.util.EnumMap;
 import java.util.Map;
 
-class ImportTally {
+public class ImportTally {
 
     private final Map<ImportOutcome, Integer> counts = new EnumMap<>(ImportOutcome.class);
 
-    void add(ImportOutcome outcome) {
+    public void add(ImportOutcome outcome) {
         counts.merge(outcome, 1, Integer::sum);
     }
 
-    void report(OperationLog operation, AuditService audit, String datasetType) {
+    public void report(OperationLog operation, AuditService audit, String datasetType) {
         int applied = counts.getOrDefault(ImportOutcome.APPLIED, 0);
         int skipped = counts.getOrDefault(ImportOutcome.SKIPPED, 0);
         audit.recordSystem(operation.name(), "dataset", datasetType, "success",

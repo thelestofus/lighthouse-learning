@@ -3,6 +3,8 @@ package com.lighthouse.learning.request;
 import com.lighthouse.learning.dataset.DatasetBatch;
 import com.lighthouse.learning.dataset.DatasetImporter;
 import com.lighthouse.learning.dataset.DatasetRecord;
+import com.lighthouse.learning.dataset.ImportOutcome;
+import com.lighthouse.learning.dataset.ImportTally;
 import com.lighthouse.learning.platform.audit.AuditService;
 import com.lighthouse.learning.platform.logging.OperationLog;
 import java.time.Clock;

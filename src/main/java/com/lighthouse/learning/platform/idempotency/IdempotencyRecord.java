@@ -1,4 +1,4 @@
-package com.lighthouse.learning.request;
+package com.lighthouse.learning.platform.idempotency;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,21 +27,21 @@ class IdempotencyRecord {
 
     @Id
     @Column(name = "request_id")
-    private String requestId;
+    private String scopeId;
 
     private String response;
 
     @Column(name = "created_at")
     private Instant createdAt;
 
-    IdempotencyRecord(String subject, String idempotencyKey, String requestId, String response, Instant createdAt) {
+    IdempotencyRecord(String subject, String idempotencyKey, String scopeId, String response, Instant createdAt) {
         this.subject = subject;
         this.idempotencyKey = idempotencyKey;
-        this.requestId = requestId;
+        this.scopeId = scopeId;
         this.response = response;
         this.createdAt = createdAt;
     }
 
-    record Key(String subject, String idempotencyKey, String requestId) implements Serializable {
+    record Key(String subject, String idempotencyKey, String scopeId) implements Serializable {
     }
 }

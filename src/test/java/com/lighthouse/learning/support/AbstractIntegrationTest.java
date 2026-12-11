@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
@@ -16,7 +17,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
-@SpringBootTest(properties = "lighthouse.messaging.retry-delay=1s")
+@SpringBootTest(properties = {"lighthouse.messaging.retry-delay=1s", "lighthouse.storage.access-key-id=test-access-key",
+        "lighthouse.storage.secret-access-key=test-secret-key"})
+@Import(TestStorageConfiguration.class)
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {
 
@@ -43,11 +46,17 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     protected RabbitAdmin admin;
 
+    @Autowired
+    protected InMemoryEvidenceStorage storage;
+
     @BeforeEach
     void resetState() {
         jdbc.execute("TRUNCATE learning.notification, learning.person_directory, learning.processed_event, "
                 + "learning.outbox_event, learning.audit_event, learning.approval_decision, learning.training_request, "
-                + "learning.approver, learning.idempotency_key, learning.course");
+                + "learning.approver, learning.idempotency_key, learning.course, learning.certification, learning.assignment, "
+                + "learning.path_assignment, learning.learning_path_module, learning.learning_path, learning.module_completion, "
+                + "learning.platform_access");
+        storage.clear();
         admin.purgeQueue("learning.compliance-events", false);
         admin.purgeQueue("learning.compliance-events.dlq", false);
         admin.purgeQueue("learning.compliance-events.retry", false);

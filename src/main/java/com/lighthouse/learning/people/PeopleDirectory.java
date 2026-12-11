@@ -9,6 +9,10 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +25,11 @@ public class PeopleDirectory {
     @Transactional(readOnly = true)
     public Optional<Person> personOf(String emailKey) {
         return entries.findByEmailKey(emailKey.strip().toLowerCase(Locale.ROOT)).map(PersonDirectoryEntry::toPerson);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<String> emailKeyOf(UUID personId) {
+        return entries.findById(personId).map(PersonDirectoryEntry::getEmailKey);
     }
 
     @Transactional(readOnly = true)
@@ -49,5 +58,11 @@ public class PeopleDirectory {
         return entries.findByManagerPersonIdAndActiveTrueOrderByDisplayName(managerPersonId).stream()
                 .map(PersonDirectoryEntry::toPerson)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Person> activePeople(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("displayName", "personId"));
+        return entries.findByActiveTrue(pageable).map(PersonDirectoryEntry::toPerson);
     }
 }

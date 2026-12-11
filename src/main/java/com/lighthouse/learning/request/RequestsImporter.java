@@ -5,6 +5,8 @@ import com.lighthouse.learning.catalog.CourseView;
 import com.lighthouse.learning.dataset.DatasetBatch;
 import com.lighthouse.learning.dataset.DatasetImporter;
 import com.lighthouse.learning.dataset.DatasetRecord;
+import com.lighthouse.learning.dataset.ImportOutcome;
+import com.lighthouse.learning.dataset.ImportTally;
 import com.lighthouse.learning.people.PeopleDirectory;
 import com.lighthouse.learning.people.Person;
 import com.lighthouse.learning.platform.audit.AuditService;
