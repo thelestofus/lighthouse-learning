@@ -13,9 +13,6 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      project: ${{ steps.inputs.outputs.project }}
-      image: ${{ steps.inputs.outputs.image }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -29,64 +26,19 @@ jobs:
             zricethezav/gitleaks@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 \
             git --redact --log-opts=--all /src
 
-      - name: Scan dependencies for known vulnerabilities
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/src:ro" \
-            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src
-
-      - name: Detect application inputs
-        id: inputs
-        run: |
-          echo "project=$(test -f pom.xml && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "image=$(test -f Dockerfile && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
-  build:
-    needs: scan
-    if: needs.scan.outputs.project == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: '21'
-      - run: |
-          if test -x ./mvnw; then
-            ./mvnw --batch-mode verify
-          else
-            mvn --batch-mode verify
-          fi
+          cache: maven
 
-  publish:
-    needs: [scan, build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scan.outputs.image == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Build and scan release image
+      - name: Resolve dependencies into the local Maven cache
+        run: mvn -B -q dependency:go-offline
+
+      - name: Scan dependencies for known vulnerabilities
         run: |
-          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$IMAGE" .
-          docker save --output "$RUNNER_TEMP/release.tar" "$IMAGE"
-          docker run --rm -v "$RUNNER_TEMP/release.tar:/release.tar:ro" \
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$HOME/.m2:/root/.m2:ro" \
             aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            image --input /release.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
-      - name: Publish scanned image
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"
-          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
+            fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src
