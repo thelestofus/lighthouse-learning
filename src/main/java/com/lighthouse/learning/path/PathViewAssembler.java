@@ -2,9 +2,7 @@ package com.lighthouse.learning.path;
 
 import com.lighthouse.learning.catalog.CourseService;
 import com.lighthouse.learning.catalog.CourseView;
-import java.time.LocalDate;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,7 +33,7 @@ class PathViewAssembler {
                 .collect(Collectors.groupingBy(LearningPathModule::getPathId));
         Set<String> courseIds = courseIdsOf(modulesByPath.values());
         Map<String, CourseView> courseViews = courses.findAll(courseIds);
-        Map<UUID, Map<String, LocalDate>> completed = completedOn(assignments, courseIds);
+        Map<UUID, Map<String, ModuleEvidenceView>> completed = evidenceOf(assignments, courseIds);
         return assignments.stream()
                 .map(assignment -> view(assignment, pathsById.get(assignment.getPathId()),
                         modulesByPath.getOrDefault(assignment.getPathId(), List.of()), courseViews,
@@ -44,30 +42,28 @@ class PathViewAssembler {
     }
 
     private PathView view(PathAssignment assignment, LearningPath path, List<LearningPathModule> pathModules,
-            Map<String, CourseView> courseViews, Map<String, LocalDate> completedOn) {
-        PathProgress progress = PathProgress.of(pathModules, completedOn.keySet());
-        List<PathModuleView> moduleViews = pathModules.stream().map(module -> moduleView(module, courseViews, completedOn)).toList();
+            Map<String, CourseView> courseViews, Map<String, ModuleEvidenceView> evidence) {
+        PathProgress progress = PathProgress.of(pathModules, evidence.keySet());
+        List<PathModuleView> moduleViews = pathModules.stream().map(module -> moduleView(module, courseViews, evidence)).toList();
         return new PathView(assignment.getPathAssignmentId(), assignment.getPersonId(), assignment.getPathId(), path.getName(),
                 assignment.getAssignedDate(), assignment.getTargetDate(), progress.mandatoryModules(),
                 progress.completedModules(), progress.percent(), progress.status(), progress.validationError(), moduleViews);
     }
 
     private static PathModuleView moduleView(LearningPathModule module, Map<String, CourseView> courseViews,
-            Map<String, LocalDate> completedOn) {
+            Map<String, ModuleEvidenceView> evidence) {
         Optional<CourseView> course = Optional.ofNullable(courseViews.get(module.getCourseId()));
-        LocalDate completedDate = completedOn.get(module.getCourseId());
+        ModuleEvidenceView moduleEvidence = evidence.get(module.getCourseId());
         return new PathModuleView(module.getSequence(), module.getModuleId(), module.getCourseId(),
                 course.map(CourseView::title).orElse(null), course.map(CourseView::provider).orElse(null), module.isMandatory(),
-                completedDate != null, completedDate);
+                moduleEvidence != null, moduleEvidence == null ? null : moduleEvidence.completedOn(), moduleEvidence);
     }
 
-    private Map<UUID, Map<String, LocalDate>> completedOn(List<PathAssignment> assignments, Collection<String> courseIds) {
+    private Map<UUID, Map<String, ModuleEvidenceView>> evidenceOf(List<PathAssignment> assignments, Collection<String> courseIds) {
         Set<UUID> personIds = assignments.stream().map(PathAssignment::getPersonId).collect(Collectors.toSet());
-        Map<UUID, Map<String, LocalDate>> result = new HashMap<>();
-        completionEvidence.ofPeopleForCourses(personIds, courseIds).forEach(record -> result
-                .computeIfAbsent(record.personId(), person -> new HashMap<>())
-                .merge(record.courseId(), record.completedOn(), (first, second) -> first.isBefore(second) ? first : second));
-        return result;
+        return completionEvidence.ofPeopleForCourses(personIds, courseIds).stream()
+                .collect(Collectors.groupingBy(CompletionRecord::personId, Collectors.groupingBy(CompletionRecord::courseId,
+                        Collectors.collectingAndThen(Collectors.toList(), ModuleEvidenceView::of))));
     }
 
     private static Set<String> courseIdsOf(Collection<List<LearningPathModule>> moduleLists) {

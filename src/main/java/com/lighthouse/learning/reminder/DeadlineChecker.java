@@ -1,5 +1,6 @@
 package com.lighthouse.learning.reminder;
 
+import com.lighthouse.learning.compliance.ComplianceClient;
 import com.lighthouse.learning.platform.web.ApiException;
 import java.time.LocalDate;
 import java.util.List;

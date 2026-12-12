@@ -60,7 +60,7 @@ public class Assignment {
         created.assignedByPersonId = assignment.assignedByPersonId();
         created.assignedDate = assignment.assignedDate();
         created.targetDate = assignment.targetDate();
-        created.state = AssignmentState.ASSIGNED;
+        created.state = assignment.type().initialState();
         created.createdAt = now;
         return created;
     }

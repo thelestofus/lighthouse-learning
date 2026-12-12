@@ -73,7 +73,7 @@ class CatalogueImporter implements DatasetImporter {
             return Optional.of("invalid_row");
         }
         courses.findById(courseId.get()).ifPresentOrElse(
-                existing -> existing.apply(command.get()),
+                existing -> existing.refreshFromCatalogue(command.get()),
                 () -> courses.save(Course.create(courseId.get(), command.get())));
         return Optional.empty();
     }
@@ -83,7 +83,7 @@ class CatalogueImporter implements DatasetImporter {
             return Optional.of(new CourseCommand(courseId, record.text("Title").orElse(null),
                     record.text("Provider").orElse(null), record.text("ProviderContentID").orElse(null),
                     record.text("Category").orElse(null), decimal(record, "DurationHours").map(CatalogueImporter::toDurationScale).orElse(null),
-                    decimal(record, "CostEUR").orElse(null), isActive(record), record.text("ExternalURL").orElse(null), null));
+                    decimal(record, "CostEUR").orElse(null), isActive(record), record.text("ExternalURL").orElse(null), null, null));
         } catch (NumberFormatException exception) {
             return Optional.empty();
         }

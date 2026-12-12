@@ -35,10 +35,12 @@ public class AssignmentService {
     @Transactional
     public BulkAssignmentResult assign(AuthenticatedUser user, Person assigner, BulkAssignmentCommand command) {
         OperationLog operation = OperationLog.start(log, "assignment.assign");
+        if (command.type() == AssignmentType.VOLUNTARY) {
+            throw ApiException.badRequest("A voluntary enrolment cannot be assigned to other people.");
+        }
         LocalDate today = LocalDate.now(clock);
         LocalDate targetDate = requireTargetDate(command, today);
-        CourseView course = courses.find(command.courseId()).filter(CourseView::active)
-                .orElseThrow(() -> ApiException.conflict("course-not-available", "The course does not exist or is not active."));
+        CourseView course = courses.requireActive(command.courseId());
         List<UUID> personIds = command.personIds().stream().distinct().toList();
         scope.requireAssignable(user.role(), assigner, personIds);
         Set<UUID> alreadyAssigned = assignments

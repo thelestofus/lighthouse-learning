@@ -10,6 +10,8 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,8 +36,8 @@ public class RequestController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'TRAINING')")
-    RequestView create(@Valid @RequestBody CreateRequestCommand command) {
-        return requests.create(currentUser.require(), currentPerson.require(), command);
+    RequestView create(@AuthenticationPrincipal Jwt token, @Valid @RequestBody CreateRequestCommand command) {
+        return requests.create(currentUser.require(), currentPerson.require(), token.getTokenValue(), command);
     }
 
     @GetMapping("/mine")

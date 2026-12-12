@@ -101,6 +101,19 @@ class DatasetReplayIntegrationTest extends AbstractRequestIntegrationTest {
     }
 
     @Test
+    void keepsAnEditedDescriptionWhenTheCatalogueIsImportedAgain() {
+        deliver("TRAINING_CATALOGUE", true, List.of(course("C-DESCRIBED", "Described", "0", "true", "https://c.example.invalid/d")));
+        awaitProcessed(1);
+        jdbc.update("UPDATE learning.course SET description = 'Edited by Training' WHERE course_id = 'C-DESCRIBED'");
+
+        deliver("TRAINING_CATALOGUE", false, List.of(course("C-DESCRIBED", "Described again", "0", "true", "https://c.example.invalid/d")));
+        awaitProcessed(2);
+
+        assertThat(jdbc.queryForMap("SELECT title, description FROM learning.course WHERE course_id = 'C-DESCRIBED'"))
+                .containsEntry("title", "Described again").containsEntry("description", "Edited by Training");
+    }
+
+    @Test
     void rejectsACatalogueRowWithoutCostInsteadOfDefaultingToZero() {
         Map<String, String> noCost = Map.of("CourseID", "C-NOCOST", "Provider", "Provider One", "Title", "No cost",
                 "Active", "true", "ExternalURL", "https://c.example.invalid/n");

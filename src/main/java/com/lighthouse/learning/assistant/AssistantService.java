@@ -1,18 +1,29 @@
 package com.lighthouse.learning.assistant;
 
+import com.lighthouse.learning.admin.AiPolicies;
 import com.lighthouse.learning.platform.logging.OperationLog;
 import com.lighthouse.learning.platform.web.ApiException;
 import com.lighthouse.learning.platform.web.CorrelationId;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @RequiredArgsConstructor
@@ -20,18 +31,27 @@ import tools.jackson.databind.JsonNode;
 public class AssistantService {
 
     private static final String INVESTIGATIONS_PATH = "/internal/ai/investigations";
+    private static final String STREAM_PATH = INVESTIGATIONS_PATH + "/stream";
     private static final String USER_AUTHORIZATION = "X-User-Authorization";
     private static final long DEFAULT_RETRY_AFTER_SECONDS = 60;
+    private static final long STREAM_TIMEOUT_MS = 90_000;
 
+    private final AiPolicies policies;
     private final RestClient integrationsRestClient;
     private final ServiceTokenClient serviceTokens;
+    private final ConversationStore conversations;
+    private final JsonMapper mapper;
+    private final AssistantStreamRunner streams;
 
-    public JsonNode ask(String userToken, AssistantQuestionCommand command) {
+    public JsonNode ask(String userToken, ConversationOwner owner, AssistantQuestionCommand command) {
+        List<HistoryTurn> history = conversations.history(owner, command.conversationId());
         OperationLog operation = OperationLog.start(log, "assistant.ask");
         try {
-            JsonNode answer = investigate(userToken, command);
-            operation.success(Map.of("dependency", "integrations", "mode", answer.path("mode").asString("unknown")));
-            return answer;
+            ObjectNode answer = investigate(userToken, new InvestigationRequest(command.question(), history, policies.forInvestigation()));
+            String mode = answer.path("mode").asString("unknown");
+            JsonNode remembered = remember(owner, command, answer);
+            operation.success(Map.of("dependency", "integrations", "mode", mode));
+            return remembered;
         } catch (HttpStatusCodeException exception) {
             throw rejected(operation, exception);
         } catch (RestClientException | IllegalStateException exception) {
@@ -40,19 +60,91 @@ public class AssistantService {
         }
     }
 
-    private JsonNode investigate(String userToken, AssistantQuestionCommand command) {
+    public ResponseBodyEmitter askStreaming(String userToken, ConversationOwner owner, AssistantQuestionCommand command) {
+        List<HistoryTurn> history = conversations.history(owner, command.conversationId());
+        OperationLog operation = OperationLog.start(log, "assistant.ask");
+        ClientHttpResponse response = openStream(userToken, new InvestigationRequest(command.question(), history, policies.forInvestigation()), operation);
+        ResponseBodyEmitter emitter = new ResponseBodyEmitter(STREAM_TIMEOUT_MS);
+        streams.run(() -> relay(response, emitter, owner, command, operation));
+        return emitter;
+    }
+
+    private ClientHttpResponse openStream(String userToken, InvestigationRequest request, OperationLog operation) {
+        try {
+            ClientHttpResponse response = integrationsRestClient.post()
+                    .uri(STREAM_PATH)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceTokens.bearer())
+                    .header(USER_AUTHORIZATION, "Bearer " + userToken)
+                    .header(CorrelationId.HEADER, CorrelationId.current())
+                    .body(request)
+                    .exchange((clientRequest, clientResponse) -> clientResponse, false);
+            if (response.getStatusCode().isError()) {
+                try (response) {
+                    throw rejected(operation, failureOf(response));
+                }
+            }
+            return response;
+        } catch (IOException | RestClientException | IllegalStateException exception) {
+            operation.write("failed", Map.of("dependency", "integrations", "errorClass", exception.getClass().getName()));
+            throw unavailable();
+        }
+    }
+
+    private void relay(ClientHttpResponse response, ResponseBodyEmitter emitter, ConversationOwner owner, AssistantQuestionCommand command,
+            OperationLog operation) {
+        AssistantStream stream = new AssistantStream(mapper, line -> emitter.send(line, MediaType.APPLICATION_NDJSON));
+        try (response) {
+            AssistantStream.End end = stream.relay(response.getBody(), answer -> remember(owner, command, answer));
+            if (end == AssistantStream.End.ANSWERED) {
+                operation.success(Map.of("dependency", "integrations", "mode", "stream"));
+            } else if (end == AssistantStream.End.FAILED) {
+                operation.write("failed", Map.of("dependency", "integrations", "errorClass", "UpstreamError"));
+            } else {
+                operation.write("failed", Map.of("dependency", "integrations", "errorClass", "IncompleteStream"));
+                stream.error(HttpStatus.SERVICE_UNAVAILABLE.value());
+            }
+        } catch (RuntimeException | IOException exception) {
+            operation.write("failed", Map.of("dependency", "integrations", "errorClass", exception.getClass().getName()));
+            sendError(stream);
+        } finally {
+            emitter.complete();
+        }
+    }
+
+    private static void sendError(AssistantStream stream) {
+        try {
+            stream.error(HttpStatus.SERVICE_UNAVAILABLE.value());
+        } catch (IOException | IllegalStateException closed) {
+            log.atDebug().addKeyValue("operation", "assistant.ask").log("assistant.stream.closed");
+        }
+    }
+
+    private static HttpStatusCodeException failureOf(ClientHttpResponse response) throws IOException {
+        byte[] body = response.getBody().readAllBytes();
+        return HttpClientErrorException.create(response.getStatusCode(), "", response.getHeaders(), body, StandardCharsets.UTF_8);
+    }
+
+    private JsonNode remember(ConversationOwner owner, AssistantQuestionCommand command, ObjectNode answer) {
+        answer.remove(List.of("toolCalls", "usage"));
+        UUID conversationId = conversations.record(owner, command.conversationId(), command.question(),
+                mapper.writeValueAsString(answer));
+        answer.put("conversationId", conversationId.toString());
+        return answer;
+    }
+
+    private ObjectNode investigate(String userToken, InvestigationRequest request) {
         JsonNode answer = integrationsRestClient.post()
                 .uri(INVESTIGATIONS_PATH)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceTokens.bearer())
                 .header(USER_AUTHORIZATION, "Bearer " + userToken)
                 .header(CorrelationId.HEADER, CorrelationId.current())
-                .body(command)
+                .body(request)
                 .retrieve()
                 .body(JsonNode.class);
-        if (answer == null) {
-            throw new IllegalStateException("Integrations returned an empty answer");
+        if (answer instanceof ObjectNode object) {
+            return object;
         }
-        return answer;
+        throw new IllegalStateException("Integrations returned an unexpected answer");
     }
 
     private static ApiException rejected(OperationLog operation, HttpStatusCodeException exception) {

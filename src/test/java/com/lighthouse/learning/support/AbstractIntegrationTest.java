@@ -66,7 +66,8 @@ public abstract class AbstractIntegrationTest {
                 + "learning.outbox_event, learning.audit_event, learning.approval_decision, learning.training_request, "
                 + "learning.approver, learning.idempotency_key, learning.course, learning.certification, learning.assignment, "
                 + "learning.path_assignment, learning.learning_path_module, learning.learning_path, learning.module_completion, "
-                + "learning.platform_access, learning.reminder_recipient, learning.reminder");
+                + "learning.platform_access, learning.reminder_recipient, learning.reminder, "
+                + "learning.assistant_turn, learning.assistant_conversation");
         STUBS.reset();
         storage.clear();
         admin.purgeQueue("learning.compliance-events", false);
