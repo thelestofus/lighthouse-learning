@@ -27,7 +27,7 @@ class ServiceTokenClientTest {
     void setUp() {
         STUBS.reset();
         client = new ServiceTokenClient(RestClient.create(),
-                new IntegrationsProperties(STUBS.baseUrl(), "lighthouse-learning", "test-client-secret"),
+                new IntegrationsProperties(STUBS.baseUrl(), "lighthouse-learning", "test-client-secret", ""),
                 new SecurityProperties(STUBS.issuer(), "http://unused.invalid/certs", "lighthouse-api"), clock);
     }
 
@@ -55,6 +55,25 @@ class ServiceTokenClientTest {
 
         assertThat(STUBS.received(StubServices.TOKEN_PATH).get(0).body())
                 .isEqualTo("grant_type=client_credentials&client_id=lighthouse-learning&client_secret=test-client-secret");
+    }
+
+    @Test
+    void usesTheConfiguredTokenUriInsteadOfTheIssuer() {
+        String internalPath = "/internal/token";
+        STUBS.reply(internalPath, 200, "{\"access_token\":\"internal-token\",\"expires_in\":300}", Map.of());
+        ServiceTokenClient internalClient = new ServiceTokenClient(RestClient.create(),
+                new IntegrationsProperties(STUBS.baseUrl(), "lighthouse-learning", "test-client-secret", STUBS.baseUrl() + internalPath),
+                new SecurityProperties("https://unreachable.invalid/realms/test", "http://unused.invalid/certs", "lighthouse-api"), clock);
+
+        assertThat(internalClient.bearer()).isEqualTo("internal-token");
+        assertThat(STUBS.received(internalPath)).hasSize(1);
+    }
+
+    @Test
+    void derivesTheTokenEndpointFromTheIssuerWhenNoTokenUriIsConfigured() {
+        client.bearer();
+
+        assertThat(STUBS.received(StubServices.TOKEN_PATH)).hasSize(1);
     }
 
     @Test

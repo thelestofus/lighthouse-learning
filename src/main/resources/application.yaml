@@ -76,5 +76,6 @@ lighthouse:
     base-url: ${LEARNING_INTEGRATIONS_URL:http://localhost:8083}
     client-id: lighthouse-learning
     client-secret: ${LEARNING_CLIENT_SECRET}
+    token-uri: ${LEARNING_TOKEN_URI:}
   compliance:
     base-url: ${LEARNING_COMPLIANCE_URL:http://localhost:8081}
