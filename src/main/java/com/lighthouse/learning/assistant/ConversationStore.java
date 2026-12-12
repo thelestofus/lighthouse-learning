@@ -71,7 +71,8 @@ public class ConversationStore {
         AssistantConversation conversation = conversations.findOwned(conversationId, owner.personId(), owner.role())
                 .orElseThrow(ConversationStore::notFound);
         List<TurnView> history = turns.findByConversationIdOrderBySequenceAsc(conversation.getId()).stream()
-                .map(turn -> new TurnView(turn.getSequence(), turn.getQuestion(), mapper.readTree(turn.getAnswer()), turn.getAskedAt()))
+                .map(turn -> new TurnView(turn.getId(), turn.getSequence(), turn.getQuestion(), mapper.readTree(turn.getAnswer()),
+                        turn.getAskedAt()))
                 .toList();
         return new ConversationView(conversation.getId(), conversation.getTitle(), conversation.getCreatedAt(),
                 conversation.getUpdatedAt(), history);

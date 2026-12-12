@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class AiPolicies {
 
-    private static final List<String> READ_TOOLS = List.of("list_views", "describe_view", "run_sql", "get_evidence");
+    private static final List<String> READ_TOOLS = List.of("list_views", "describe_view", "run_sql", "build_chart", "get_evidence");
     private static final Map<String, List<String>> ROLE_READ_TOOLS = Map.of("training", List.of("get_person_kpis"));
     private static final Map<String, List<String>> ACTION_TOOLS = Map.of(
             "employee", List.of("accept_recommendations", "enrol_course", "request_training", "register_certification",
