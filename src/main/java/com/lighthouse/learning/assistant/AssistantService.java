@@ -37,7 +37,7 @@ public class AssistantService {
     private static final String STREAM_PATH = INVESTIGATIONS_PATH + "/stream";
     private static final String USER_AUTHORIZATION = "X-User-Authorization";
     private static final long DEFAULT_RETRY_AFTER_SECONDS = 60;
-    private static final long STREAM_TIMEOUT_MS = 90_000;
+    private static final long STREAM_TIMEOUT_MS = 270_000;
 
     private final AiPolicies policies;
     private final AiPrompts prompts;
