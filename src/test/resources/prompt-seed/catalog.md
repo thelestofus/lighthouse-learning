@@ -1,0 +1,1 @@
+Views you can query with run_sql, one per line as the view name followed by its columns and types. Use these names directly instead of calling list_views or describe_view; call describe_view only when you need the description of a view or column.

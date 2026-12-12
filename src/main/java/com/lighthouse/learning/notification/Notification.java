@@ -33,6 +33,9 @@ public class Notification {
     @Convert(converter = JsonMapConverter.class)
     private Map<String, String> params;
 
+    @Column(name = "recipient_role")
+    private String recipientRole;
+
     @Column(name = "source_event_id")
     private UUID sourceEventId;
 
@@ -42,8 +45,10 @@ public class Notification {
     @Column(name = "read_at")
     private Instant readAt;
 
-    Notification(UUID recipientPersonId, String type, Map<String, String> params, UUID sourceEventId, Instant createdAt) {
+    Notification(UUID recipientPersonId, String recipientRole, String type, Map<String, String> params, UUID sourceEventId,
+            Instant createdAt) {
         this.recipientPersonId = recipientPersonId;
+        this.recipientRole = recipientRole;
         this.type = type;
         this.params = params;
         this.sourceEventId = sourceEventId;

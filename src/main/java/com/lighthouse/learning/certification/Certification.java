@@ -10,6 +10,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -73,6 +74,9 @@ public class Certification {
     @Column(name = "decided_at")
     private Instant decidedAt;
 
+    @Column(name = "validated_on")
+    private LocalDate validatedOn;
+
     @Column(name = "decision_comment")
     private String decisionComment;
 
@@ -116,6 +120,13 @@ public class Certification {
     void validate(UUID deciderPersonId, String comment, Instant now) {
         requirePending();
         decide(CertificationState.VALIDATED, deciderPersonId, comment, now);
+        this.validatedOn = LocalDate.ofInstant(now, ZoneOffset.UTC);
+    }
+
+    void settleImported(CertificationState imported, Instant now) {
+        requirePending();
+        this.state = imported;
+        this.updatedAt = now;
     }
 
     void reject(UUID deciderPersonId, String comment, Instant now) {

@@ -3,6 +3,8 @@ package com.lighthouse.learning.request;
 import com.lighthouse.learning.notification.NotificationService;
 import com.lighthouse.learning.people.PeopleDirectory;
 import com.lighthouse.learning.people.Person;
+import com.lighthouse.learning.platform.security.LighthouseRole;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,7 +42,8 @@ class RequestNotifier {
 
     private void notifyPendingApprovers(TrainingRequest request, UUID sourceEventId) {
         Map<String, String> params = params(request);
-        approversAt(request).forEach(personId -> notifications.notify(personId, APPROVAL_PENDING, params, sourceEventId));
+        LighthouseRole role = LighthouseRole.valueOf(request.getStage().name());
+        approversAt(request).forEach(personId -> notifications.notify(personId, role, APPROVAL_PENDING, params, sourceEventId));
     }
 
     private void notifyRequester(TrainingRequest request, String type, UUID sourceEventId) {
@@ -55,7 +58,14 @@ class RequestNotifier {
     }
 
     private static Map<String, String> params(TrainingRequest request) {
-        return Map.of("requestId", request.getRequestId(), "courseId", request.getCourseId(),
-                "state", request.getState().name());
+        Map<String, String> params = new HashMap<>();
+        params.put("requestId", request.getRequestId());
+        params.put("state", request.getState().name());
+        if (request.getCourseId() == null) {
+            params.put("certificationId", request.getCertificationId());
+        } else {
+            params.put("courseId", request.getCourseId());
+        }
+        return params;
     }
 }

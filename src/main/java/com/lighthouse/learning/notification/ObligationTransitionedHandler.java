@@ -24,6 +24,8 @@ class ObligationTransitionedHandler implements EventHandler {
     private static final Map<String, String> NOTIFICATION_TYPES = Map.of("AT_RISK", AT_RISK, "NON_COMPLIANT", OVERDUE);
 
     private final NotificationService notifications;
+    private final NotificationDigestService digests;
+    private final NotificationSettingsService settings;
     private final PeopleDirectory directory;
     private final JsonMapper mapper;
 
@@ -49,8 +51,16 @@ class ObligationTransitionedHandler implements EventHandler {
             operation.write("skipped", Map.of("reason", "person_not_in_directory", "courseId", String.valueOf(payload.courseId())));
             return;
         }
-        notifications.notify(payload.personId(), type.get(), paramsOf(payload), envelope.eventId());
+        deliver(payload, type.get(), envelope);
         operation.success(Map.of("courseId", String.valueOf(payload.courseId())));
+    }
+
+    private void deliver(ObligationTransitionedPayload payload, String type, EventEnvelope envelope) {
+        if (settings.transitionFrequency() == TransitionFrequency.DAILY) {
+            digests.enqueue(payload.personId(), type, paramsOf(payload), envelope.eventId());
+            return;
+        }
+        notifications.notify(payload.personId(), type, paramsOf(payload), envelope.eventId());
     }
 
     private static Map<String, String> paramsOf(ObligationTransitionedPayload payload) {

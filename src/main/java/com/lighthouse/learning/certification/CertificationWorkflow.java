@@ -41,6 +41,12 @@ class CertificationWorkflow {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    void settleImported(Certification certification, CertificationState imported, boolean notify) {
+        certification.settleImported(imported, clock.instant());
+        publishDecision(certification, imported == CertificationState.VALIDATED ? VALIDATED : REJECTED, notify);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     void expire(Certification certification, boolean notify) {
         certification.expire(clock.instant());
         publishDecision(certification, EXPIRED, notify);

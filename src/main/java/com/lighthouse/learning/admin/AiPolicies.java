@@ -17,11 +17,16 @@ import tools.jackson.databind.json.JsonMapper;
 public class AiPolicies {
 
     private static final List<String> READ_TOOLS = List.of("list_views", "describe_view", "run_sql", "get_evidence");
+    private static final Map<String, List<String>> ROLE_READ_TOOLS = Map.of("training", List.of("get_person_kpis"));
     private static final Map<String, List<String>> ACTION_TOOLS = Map.of(
-            "employee", List.of("accept_recommendations", "enrol_course"),
-            "manager", List.of("decide_request", "accept_recommendations", "enrol_course", "send_reminder"),
-            "training", List.of("decide_request", "decide_certification", "accept_recommendations", "enrol_course"),
-            "finance", List.of("decide_request"));
+            "employee", List.of("accept_recommendations", "enrol_course", "request_training", "register_certification",
+                    "mark_notifications_read"),
+            "manager", List.of("decide_request", "accept_recommendations", "enrol_course", "send_reminder", "assign_course",
+                    "request_training", "register_certification", "mark_notifications_read"),
+            "training", List.of("decide_request", "decide_certification", "accept_recommendations", "enrol_course",
+                    "assign_course", "request_training", "register_certification", "mark_notifications_read", "create_course",
+                    "update_course", "deactivate_course", "update_notification_settings", "set_approvers"),
+            "finance", List.of("decide_request", "mark_notifications_read"));
     private static final Map<String, List<String>> SKILLS = Map.of(
             "employee", List.of("ACCEPT_RECOMMENDATIONS"),
             "manager", List.of("REMINDER", "REQUEST_DECISIONS"),
@@ -37,7 +42,7 @@ public class AiPolicies {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.user = user;
-        this.models = Arrays.stream(("default,deterministic," + models).split(",")).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
+        this.models = Arrays.stream(("default,deterministic,auto," + models).split(",")).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
     }
 
     public record Revision(int revision, AiPolicy policy, String publishedBy, Instant publishedAt) {
@@ -50,12 +55,12 @@ public class AiPolicies {
         return new Editor(history(role, 20), models, toolsOf(role), SKILLS.get(role));
     }
 
-    public AiPolicy forInvestigation() {
-        AiPolicy policy = history(user.require().role().claimValue(), 1).getFirst().policy();
-        if (!policy.enabled() || !models.contains(policy.model())) {
+    public Revision forInvestigation() {
+        Revision current = history(user.require().role().claimValue(), 1).getFirst();
+        if (!current.policy().enabled() || !models.contains(current.policy().model())) {
             throw new AccessDeniedException("The assistant is disabled for this profile.");
         }
-        return policy;
+        return current;
     }
 
     private List<Revision> history(String role, int limit) {
@@ -73,6 +78,9 @@ public class AiPolicies {
         if (!models.contains(policy.model()) || !toolsOf(role).containsAll(policy.tools()) || !SKILLS.get(role).containsAll(policy.skills())) {
             throw ApiException.badRequest("Unknown model, skill or MCP tool for this role.");
         }
+        if (!AiPrompts.KEYS.containsAll(policy.sections().keySet())) {
+            throw ApiException.badRequest("Unknown prompt section.");
+        }
         int inserted = jdbc.sql("""
                 INSERT INTO learning.ai_role_policy (role, revision, settings, published_by)
                 SELECT ?, revision + 1, CAST(? AS jsonb), ? FROM learning.ai_role_policy
@@ -84,7 +92,8 @@ public class AiPolicies {
     }
 
     private static List<String> toolsOf(String role) {
-        return Stream.concat(READ_TOOLS.stream(), ACTION_TOOLS.get(role).stream()).toList();
+        return Stream.of(READ_TOOLS, ROLE_READ_TOOLS.getOrDefault(role, List.of()), ACTION_TOOLS.get(role))
+                .flatMap(List::stream).toList();
     }
 
     private static void requireRole(String role) {

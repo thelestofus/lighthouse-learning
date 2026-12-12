@@ -80,6 +80,7 @@ lighthouse:
     client-secret: ${LIGHTHOUSE_DIRECTORY_CLIENT_SECRET:}
   ai:
     models: ${LIGHTHOUSE_AI_MODELS:${LIGHTHOUSE_AI_MODEL:default}}
+    prices: ${LIGHTHOUSE_AI_PRICES:}
   integrations:
     base-url: ${LEARNING_INTEGRATIONS_URL:http://localhost:8083}
     client-id: lighthouse-learning

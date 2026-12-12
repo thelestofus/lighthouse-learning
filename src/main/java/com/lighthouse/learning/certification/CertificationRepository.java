@@ -21,6 +21,8 @@ interface CertificationRepository extends JpaRepository<Certification, String> {
 
     Page<Certification> findByPersonIdIn(Collection<UUID> personIds, Pageable pageable);
 
+    List<Certification> findByRenewsCertificationIdInOrderByCreatedAtDesc(Collection<String> renewedIds);
+
     Page<Certification> findByState(CertificationState state, Pageable pageable);
 
     @Query("""

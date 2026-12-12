@@ -20,7 +20,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 @SpringBootTest(properties = {"lighthouse.messaging.retry-delay=1s", "lighthouse.storage.access-key-id=test-access-key",
-        "lighthouse.storage.secret-access-key=test-secret-key", "lighthouse.integrations.client-secret=test-client-secret"})
+        "lighthouse.storage.secret-access-key=test-secret-key", "lighthouse.integrations.client-secret=test-client-secret",
+        "lighthouse.ai.prices=gpt-mini=0.25:0.025:2,gpt-test=1.25:0.125:10"})
 @Import(TestStorageConfiguration.class)
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {
@@ -62,12 +63,15 @@ public abstract class AbstractIntegrationTest {
 
     @BeforeEach
     void resetState() {
-        jdbc.execute("TRUNCATE learning.notification, learning.person_directory, learning.processed_event, "
+        jdbc.execute("TRUNCATE learning.notification, learning.notification_digest_item, learning.person_directory, learning.processed_event, "
                 + "learning.outbox_event, learning.audit_event, learning.approval_decision, learning.training_request, "
                 + "learning.approver, learning.idempotency_key, learning.course, learning.certification, learning.assignment, "
                 + "learning.path_assignment, learning.learning_path_module, learning.learning_path, learning.module_completion, "
                 + "learning.platform_access, learning.reminder_recipient, learning.reminder, "
-                + "learning.assistant_turn, learning.assistant_conversation");
+                + "learning.assistant_turn, learning.assistant_conversation, learning.assistant_usage");
+        jdbc.update("DELETE FROM learning.ai_prompt WHERE revision > 1");
+        jdbc.update("UPDATE learning.notification_settings SET transition_frequency = 'IMMEDIATE', changed_by = NULL, "
+                + "changed_at = NULL");
         STUBS.reset();
         storage.clear();
         admin.purgeQueue("learning.compliance-events", false);

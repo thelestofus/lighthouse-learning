@@ -53,12 +53,59 @@ class CertificationLifecycleIntegrationTest extends AbstractCertificationIntegra
         assertThat(column("CERT-IMP-1", "version")).isEqualTo("1");
     }
 
+    @Test
+    void expiresCertificationsAlreadyExpiredAtTheInitialLoadWithoutNotifyingAndStillPublishingTheEvent() {
+        List<Map<String, String>> rows = List.of(
+                expiredRow("CERT-OLD-1", "2020-06-30"),
+                expiredRow("CERT-OLD-2", "2019-01-01"));
+        importDataset("CERTIFICATIONS", true, rows);
+        awaitEvents(1);
+
+        assertThat(expiry.expireBatch()).isEqualTo(2);
+
+        assertThat(column("CERT-OLD-1", "state")).isEqualTo("EXPIRED");
+        assertThat(column("CERT-OLD-2", "state")).isEqualTo("EXPIRED");
+        assertThat(outboxEvents("learning.certification.expired")).isEqualTo(2);
+        assertThat(count("notification")).isZero();
+    }
+
+    @Test
+    void notifiesExactlyOnceWhenACertificationExpiresAfterItEnteredTheSystem() {
+        insertCertification("CERT-LATE", "VALIDATED", "2020-06-01", "2020-01-01T10:00:00Z");
+        insertCertification("CERT-SAME-DAY", "VALIDATED", "2020-01-01", "2020-01-01T23:59:00Z");
+        insertCertification("CERT-SILENT", "VALIDATED", "2020-01-01", "2020-01-02T00:00:00Z");
+
+        assertThat(expiry.expireBatch()).isEqualTo(3);
+        assertThat(expiry.expireBatch()).isZero();
+
+        assertThat(notifications(EMPLOYEE, "CERTIFICATION_EXPIRED")).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning.notification WHERE type = 'CERTIFICATION_EXPIRED' "
+                + "AND params LIKE '%CERT-SILENT%'", Integer.class)).isZero();
+        assertThat(outboxEvents("learning.certification.expired")).isEqualTo(3);
+    }
+
+    private void insertCertification(String id, String state, String expirationDate, String createdAt) {
+        jdbc.update("""
+                INSERT INTO learning.certification (certification_id, person_id, name, issuer, obtained_date, expiration_date,
+                    role_relevant, paid, cost_eur, state, evidence_reference, created_at, updated_at, version)
+                VALUES (?, ?, 'Synthetic', 'Example', '2019-01-01', ?::date, true, false, 0, ?, 'evidence://synthetic',
+                    ?::timestamptz, now(), 0)
+                """, id, EMPLOYEE, expirationDate, state, createdAt);
+    }
+
     private void insertCertification(String id, String state, String expirationDate) {
         jdbc.update("""
                 INSERT INTO learning.certification (certification_id, person_id, name, issuer, obtained_date, expiration_date,
                     role_relevant, paid, cost_eur, state, evidence_reference, created_at, updated_at, version)
                 VALUES (?, ?, 'Synthetic', 'Example', '2019-01-01', ?::date, true, false, 0, ?, 'evidence://synthetic', now(), now(), 0)
                 """, id, EMPLOYEE, expirationDate, state);
+    }
+
+    private static Map<String, String> expiredRow(String id, String expirationDate) {
+        return Map.of("CertificationID", id, "EmployeeEmail", "employee@example.invalid", "Name", "Synthetic Certificate",
+                "Issuer", "Example Institute", "ObtainedDate", "2019-01-10", "ExpirationDate", expirationDate,
+                "RoleRelevant", "True", "ValidationState", "Validated", "EvidenceReference", "evidence://synthetic/" + id,
+                "CostEUR", "0");
     }
 
     private static Map<String, String> row(String id, String email, String validationState) {

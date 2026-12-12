@@ -1,14 +1,17 @@
 package com.lighthouse.learning.assistant;
 
 import com.lighthouse.learning.admin.AiPolicies;
+import com.lighthouse.learning.admin.AiPolicy;
+import com.lighthouse.learning.admin.AiPrompts;
+import com.lighthouse.learning.platform.http.RetryAfter;
 import com.lighthouse.learning.platform.logging.OperationLog;
+import com.lighthouse.learning.platform.security.LighthouseRole;
 import com.lighthouse.learning.platform.web.ApiException;
 import com.lighthouse.learning.platform.web.CorrelationId;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -37,39 +40,64 @@ public class AssistantService {
     private static final long STREAM_TIMEOUT_MS = 90_000;
 
     private final AiPolicies policies;
+    private final AiPrompts prompts;
     private final RestClient integrationsRestClient;
     private final ServiceTokenClient serviceTokens;
     private final ConversationStore conversations;
     private final JsonMapper mapper;
     private final AssistantStreamRunner streams;
+    private final AssistantUsageRecorder usages;
 
     public JsonNode ask(String userToken, ConversationOwner owner, AssistantQuestionCommand command) {
-        List<HistoryTurn> history = conversations.history(owner, command.conversationId());
+        Prepared prepared = prepare(owner, command);
         OperationLog operation = OperationLog.start(log, "assistant.ask");
+        UsageTracker usage = prepared.usage();
         try {
-            ObjectNode answer = investigate(userToken, new InvestigationRequest(command.question(), history, policies.forInvestigation()));
+            ObjectNode answer = investigate(userToken, prepared.request());
             String mode = answer.path("mode").asString("unknown");
-            JsonNode remembered = remember(owner, command, answer);
+            JsonNode remembered = remember(owner, command, answer, usage);
             operation.success(Map.of("dependency", "integrations", "mode", mode));
             return remembered;
         } catch (HttpStatusCodeException exception) {
-            throw rejected(operation, exception);
+            throw rejected(operation, exception, usage);
         } catch (RestClientException | IllegalStateException exception) {
             operation.write("failed", Map.of("dependency", "integrations", "errorClass", exception.getClass().getName()));
             throw unavailable();
+        } finally {
+            usage.finish(UsageOutcome.FAILED);
         }
     }
 
     public ResponseBodyEmitter askStreaming(String userToken, ConversationOwner owner, AssistantQuestionCommand command) {
-        List<HistoryTurn> history = conversations.history(owner, command.conversationId());
+        Prepared prepared = prepare(owner, command);
         OperationLog operation = OperationLog.start(log, "assistant.ask");
-        ClientHttpResponse response = openStream(userToken, new InvestigationRequest(command.question(), history, policies.forInvestigation()), operation);
+        UsageTracker usage = prepared.usage();
+        ClientHttpResponse response = openStream(userToken, prepared.request(), operation, usage);
         ResponseBodyEmitter emitter = new ResponseBodyEmitter(STREAM_TIMEOUT_MS);
-        streams.run(() -> relay(response, emitter, owner, command, operation));
+        streams.run(() -> relay(response, emitter, owner, command, operation, usage));
         return emitter;
     }
 
-    private ClientHttpResponse openStream(String userToken, InvestigationRequest request, OperationLog operation) {
+    private record Prepared(InvestigationRequest request, UsageTracker usage) {
+    }
+
+    private Prepared prepare(ConversationOwner owner, AssistantQuestionCommand command) {
+        requireScenarioRole(owner, command);
+        List<HistoryTurn> history = conversations.history(owner, command.conversationId());
+        AiPolicies.Revision policy = policies.forInvestigation();
+        AiPrompts.Revision prompt = prompts.latest();
+        AiPolicy resolved = policy.policy().withSections(prompt.resolve(policy.policy().sections()));
+        UsageTracker usage = usages.start(owner, command, resolved.model(), prompt.revision(), policy.revision());
+        return new Prepared(new InvestigationRequest(command.question(), history, resolved, command.scenarioId()), usage);
+    }
+
+    private static void requireScenarioRole(ConversationOwner owner, AssistantQuestionCommand command) {
+        if (command.scenarioId() != null && !LighthouseRole.TRAINING.claimValue().equals(owner.role())) {
+            throw ApiException.forbidden("Scenarios are available to training only.");
+        }
+    }
+
+    private ClientHttpResponse openStream(String userToken, InvestigationRequest request, OperationLog operation, UsageTracker usage) {
         try {
             ClientHttpResponse response = integrationsRestClient.post()
                     .uri(STREAM_PATH)
@@ -80,21 +108,22 @@ public class AssistantService {
                     .exchange((clientRequest, clientResponse) -> clientResponse, false);
             if (response.getStatusCode().isError()) {
                 try (response) {
-                    throw rejected(operation, failureOf(response));
+                    throw rejected(operation, failureOf(response), usage);
                 }
             }
             return response;
         } catch (IOException | RestClientException | IllegalStateException exception) {
             operation.write("failed", Map.of("dependency", "integrations", "errorClass", exception.getClass().getName()));
+            usage.finish(UsageOutcome.FAILED);
             throw unavailable();
         }
     }
 
     private void relay(ClientHttpResponse response, ResponseBodyEmitter emitter, ConversationOwner owner, AssistantQuestionCommand command,
-            OperationLog operation) {
+            OperationLog operation, UsageTracker usage) {
         AssistantStream stream = new AssistantStream(mapper, line -> emitter.send(line, MediaType.APPLICATION_NDJSON));
         try (response) {
-            AssistantStream.End end = stream.relay(response.getBody(), answer -> remember(owner, command, answer));
+            AssistantStream.End end = stream.relay(response.getBody(), answer -> remember(owner, command, answer, usage));
             if (end == AssistantStream.End.ANSWERED) {
                 operation.success(Map.of("dependency", "integrations", "mode", "stream"));
             } else if (end == AssistantStream.End.FAILED) {
@@ -107,6 +136,7 @@ public class AssistantService {
             operation.write("failed", Map.of("dependency", "integrations", "errorClass", exception.getClass().getName()));
             sendError(stream);
         } finally {
+            usage.finish(UsageOutcome.FAILED);
             emitter.complete();
         }
     }
@@ -124,11 +154,15 @@ public class AssistantService {
         return HttpClientErrorException.create(response.getStatusCode(), "", response.getHeaders(), body, StandardCharsets.UTF_8);
     }
 
-    private JsonNode remember(ConversationOwner owner, AssistantQuestionCommand command, ObjectNode answer) {
-        answer.remove(List.of("toolCalls", "usage"));
-        UUID conversationId = conversations.record(owner, command.conversationId(), command.question(),
+    private JsonNode remember(ConversationOwner owner, AssistantQuestionCommand command, ObjectNode answer, UsageTracker usage) {
+        usage.received(answer);
+        answer.remove(List.of("toolCalls", "usage", "route"));
+        ConversationStore.RecordedTurn turn = conversations.record(owner, command.conversationId(), command.question(),
                 mapper.writeValueAsString(answer));
-        answer.put("conversationId", conversationId.toString());
+        usage.stored(turn);
+        usage.answered();
+        answer.put("conversationId", turn.conversationId().toString());
+        answer.put("turnId", turn.turnId().toString());
         return answer;
     }
 
@@ -147,27 +181,21 @@ public class AssistantService {
         throw new IllegalStateException("Integrations returned an unexpected answer");
     }
 
-    private static ApiException rejected(OperationLog operation, HttpStatusCodeException exception) {
+    private static ApiException rejected(OperationLog operation, HttpStatusCodeException exception, UsageTracker usage) {
         HttpStatus status = HttpStatus.resolve(exception.getStatusCode().value());
         if (status == HttpStatus.TOO_MANY_REQUESTS) {
-            long retryAfter = retryAfterSeconds(exception);
+            long retryAfter = RetryAfter.seconds(exception, DEFAULT_RETRY_AFTER_SECONDS);
             operation.write("rate_limited", Map.of("dependency", "integrations", "retryAfterSeconds", retryAfter));
+            usage.finish(UsageOutcome.RATE_LIMITED);
             return ApiException.tooManyRequests("The assistant is busy. Try again later.", retryAfter);
         }
         operation.write("failed", Map.of("dependency", "integrations", "status", exception.getStatusCode().value()));
         if (status == HttpStatus.BAD_REQUEST) {
+            usage.finish(UsageOutcome.REFUSED);
             return ApiException.badRequest("The question is invalid.");
         }
+        usage.finish(UsageOutcome.FAILED);
         return unavailable();
-    }
-
-    private static long retryAfterSeconds(HttpStatusCodeException exception) {
-        String header = exception.getResponseHeaders() == null ? null : exception.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER);
-        try {
-            return Long.parseLong(header);
-        } catch (NumberFormatException malformed) {
-            return DEFAULT_RETRY_AFTER_SECONDS;
-        }
     }
 
     private static ApiException unavailable() {

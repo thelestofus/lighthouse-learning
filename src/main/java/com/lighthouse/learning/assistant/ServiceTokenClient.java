@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 @Component
-class ServiceTokenClient extends ClientCredentialsToken {
-    ServiceTokenClient(RestClient tokenRestClient, IntegrationsProperties properties, SecurityProperties security, Clock clock) {
+public class ServiceTokenClient extends ClientCredentialsToken {
+    public ServiceTokenClient(RestClient tokenRestClient, IntegrationsProperties properties, SecurityProperties security, Clock clock) {
         super(tokenRestClient, properties.tokenEndpoint(security.issuer()), properties.clientId(), properties.clientSecret(), clock);
     }
 }

@@ -6,14 +6,14 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
-final class ContentSniffer {
+public final class ContentSniffer {
 
     static final String UNKNOWN = "application/octet-stream";
 
     private ContentSniffer() {
     }
 
-    static String sniff(byte[] content) {
+    public static String sniff(byte[] content) {
         if (startsWith(content, "%PDF-".getBytes(StandardCharsets.US_ASCII))) {
             return "application/pdf";
         }

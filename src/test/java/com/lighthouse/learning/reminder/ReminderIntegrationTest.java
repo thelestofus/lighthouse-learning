@@ -47,7 +47,7 @@ class ReminderIntegrationTest extends AbstractRequestIntegrationTest {
                 .andExpect(jsonPath("$.recipients[0].courseIds[0]").value(FREE_COURSE))
                 .andExpect(jsonPath("$.message").value("Please finish it"));
 
-        assertThat(notifications(EMPLOYEE, "REMINDER")).isEqualTo(1);
+        assertPersonalNotice(EMPLOYEE, "REMINDER", employee());
         assertThat(notifications(SECOND_REPORT, "REMINDER")).isZero();
         assertThat(count("reminder")).isEqualTo(1);
         assertThat(count("reminder_recipient")).isEqualTo(1);

@@ -57,10 +57,8 @@ class CertificationsImporter implements DatasetImporter {
     }
 
     private void settle(Certification certification, CertificationState target, boolean notify) {
-        if (target == CertificationState.VALIDATED) {
-            workflow.validate(certification, null, null, notify);
-        } else if (target == CertificationState.REJECTED) {
-            workflow.reject(certification, null, null, notify);
+        if (target != CertificationState.PENDING_VALIDATION) {
+            workflow.settleImported(certification, target, notify);
         }
     }
 
@@ -77,7 +75,7 @@ class CertificationsImporter implements DatasetImporter {
         BigDecimal cost = record.decimal("CostEUR").orElse(BigDecimal.ZERO);
         return Optional.of(new NewCertification(certificationId, owner.get().personId(), name.get(), issuer.get(),
                 record.date("ObtainedDate").get(), record.date("ExpirationDate").get(), roleRelevant.get(), cost.signum() > 0,
-                cost, evidenceReference.get(), null, null));
+                cost, evidenceReference.get(), null, null, null));
     }
 
     private static Optional<CertificationState> stateOf(String label) {

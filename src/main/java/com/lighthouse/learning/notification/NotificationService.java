@@ -1,5 +1,6 @@
 package com.lighthouse.learning.notification;
 
+import com.lighthouse.learning.platform.security.LighthouseRole;
 import com.lighthouse.learning.platform.web.ApiException;
 import com.lighthouse.learning.platform.web.PageView;
 import java.time.Clock;
@@ -24,30 +25,53 @@ public class NotificationService {
 
     @Transactional
     public void notify(UUID recipientPersonId, String type, Map<String, String> params, UUID sourceEventId) {
-        if (notifications.existsByRecipientPersonIdAndTypeAndSourceEventId(recipientPersonId, type, sourceEventId)) {
+        notify(recipientPersonId, null, type, params, sourceEventId);
+    }
+
+    @Transactional
+    public void notify(UUID recipientPersonId, LighthouseRole recipientRole, String type, Map<String, String> params,
+            UUID sourceEventId) {
+        String role = recipientRole == null ? null : recipientRole.name();
+        if (isDuplicate(recipientPersonId, role, type, sourceEventId)) {
             logWrite("notification.create", "duplicate");
             return;
         }
-        notifications.save(new Notification(recipientPersonId, type, params, sourceEventId, clock.instant()));
+        notifications.save(new Notification(recipientPersonId, role, type, params, sourceEventId, clock.instant()));
         logWrite("notification.create", "success");
     }
 
+    private boolean isDuplicate(UUID recipientPersonId, String role, String type, UUID sourceEventId) {
+        return notifications.existsByRecipientPersonIdAndRecipientRoleAndTypeAndSourceEventId(recipientPersonId, role, type,
+                sourceEventId)
+                || notifications.existsByRecipientPersonIdAndRecipientRoleIsNullAndTypeAndSourceEventId(recipientPersonId, type,
+                        sourceEventId);
+    }
+
     @Transactional(readOnly = true)
-    public PageView<NotificationView> list(UUID recipientPersonId, boolean unreadOnly, int page, int size) {
+    public PageView<NotificationView> list(UUID recipientPersonId, LighthouseRole role, boolean unreadOnly, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Page<Notification> found = unreadOnly
-                ? notifications.findByRecipientPersonIdAndReadAtIsNull(recipientPersonId, pageable)
-                : notifications.findByRecipientPersonId(recipientPersonId, pageable);
+                ? notifications.findVisibleUnread(recipientPersonId, role.name(), pageable)
+                : notifications.findVisible(recipientPersonId, role.name(), pageable);
         return PageView.of(found, found.map(NotificationView::of).getContent());
     }
 
     @Transactional
-    public NotificationView markRead(UUID recipientPersonId, UUID notificationId) {
-        Notification notification = notifications.findByIdAndRecipientPersonId(notificationId, recipientPersonId)
+    public NotificationView markRead(UUID recipientPersonId, LighthouseRole role, UUID notificationId) {
+        Notification notification = notifications.findVisibleById(notificationId, recipientPersonId, role.name())
                 .orElseThrow(() -> ApiException.notFound("Notification not found."));
         notification.markRead(clock.instant());
         logWrite("notification.read", "success");
         return NotificationView.of(notification);
+    }
+
+    @Transactional
+    public NotificationsReadView markAllRead(UUID recipientPersonId, LighthouseRole role, MarkNotificationsReadCommand command) {
+        int marked = command.notificationIds() == null
+                ? notifications.markVisibleUnreadRead(recipientPersonId, role.name(), clock.instant())
+                : notifications.markListedRead(recipientPersonId, role.name(), command.notificationIds(), clock.instant());
+        logWrite("notification.read-all", "success");
+        return new NotificationsReadView(marked);
     }
 
     private void logWrite(String operation, String outcome) {

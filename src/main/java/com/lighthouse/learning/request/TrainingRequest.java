@@ -33,6 +33,9 @@ public class TrainingRequest {
     @Column(name = "course_id")
     private String courseId;
 
+    @Column(name = "certification_id")
+    private String certificationId;
+
     @Column(name = "request_date")
     private LocalDate requestDate;
 
@@ -65,6 +68,7 @@ public class TrainingRequest {
         opened.requestId = request.requestId();
         opened.requesterPersonId = request.requester().personId();
         opened.courseId = request.courseId();
+        opened.certificationId = request.certificationId();
         opened.requestDate = request.requestDate();
         opened.costEur = request.costEur();
         opened.currency = CURRENCY;

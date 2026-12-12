@@ -13,7 +13,7 @@ public final class LogFields {
             "errorClass", "dependency", "objectKey", "role", "reason", "limit", "retryAfterSeconds",
             "model", "tool", "inputTokens", "outputTokens", "count", "attempt",
             "courseId", "requestId", "datasetType", "stage", "state", "recordsSkipped", "recordsRejected",
-            "certificationId", "assignmentId", "pathId", "sizeBytes", "mode", "reminderId");
+            "certificationId", "assignmentId", "pathId", "sizeBytes", "inputCharacters", "mode", "reminderId", "notified", "silent");
 
     private LogFields() {
     }
