@@ -45,6 +45,12 @@ public class CourseService {
     }
 
     @Transactional(readOnly = true)
+    public CourseView requireActive(String courseId) {
+        return find(courseId).filter(CourseView::active)
+                .orElseThrow(() -> ApiException.conflict("course-not-available", "The course does not exist or is not active."));
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, CourseView> findAll(Collection<String> courseIds) {
         return courses.findAllById(courseIds).stream()
                 .map(Course::toView)

@@ -26,6 +26,7 @@ public class CatalogController {
 
     private final CourseService courses;
     private final CurrentUser currentUser;
+    private final CourseUsageQuery usage;
 
     @GetMapping
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'TRAINING')")
@@ -40,6 +41,12 @@ public class CatalogController {
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'TRAINING')")
     CourseView get(@PathVariable String courseId) {
         return courses.get(courseId);
+    }
+
+    @GetMapping("/{courseId}/usage")
+    @PreAuthorize("hasRole('TRAINING')")
+    CourseUsageQuery.Usage usage(@PathVariable String courseId) {
+        return usage.get(courseId);
     }
 
     @PostMapping

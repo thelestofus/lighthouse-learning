@@ -73,7 +73,12 @@ class PathIntegrationTest extends AbstractRequestIntegrationTest {
                 .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$[0].modules.length()").value(6))
                 .andExpect(jsonPath("$[0].modules[0].completed").value(true))
-                .andExpect(jsonPath("$[0].modules[3].completed").value(false));
+                .andExpect(jsonPath("$[0].modules[0].completionEvidence.activityId").value("ACT-1"))
+                .andExpect(jsonPath("$[0].modules[0].completionEvidence.completedOn").value("2026-12-01"))
+                .andExpect(jsonPath("$[0].modules[0].completionEvidence.evidenceCount").value(2))
+                .andExpect(jsonPath("$[0].modules[1].completionEvidence.evidenceCount").value(1))
+                .andExpect(jsonPath("$[0].modules[3].completed").value(false))
+                .andExpect(jsonPath("$[0].modules[3].completionEvidence").doesNotExist());
         assertThat(count("module_completion")).isEqualTo(6);
     }
 

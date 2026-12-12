@@ -7,7 +7,8 @@ public enum LighthouseRole {
     EMPLOYEE,
     MANAGER,
     TRAINING,
-    FINANCE;
+    FINANCE,
+    ADMIN;
 
     public String claimValue() {
         return name().toLowerCase();

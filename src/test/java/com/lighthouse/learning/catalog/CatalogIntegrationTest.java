@@ -42,6 +42,30 @@ class CatalogIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void roundTripsTheDescriptionOnCreateUpdateAndGet() throws Exception {
+        String created = body("C-D", "Described", "Provider One", "https://courses.example.invalid/d", true);
+        send(post(BASE), training(), described(created, "  First description  "))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.description").value("First description"));
+        mockMvc.perform(get(BASE + "/C-D").with(employee()))
+                .andExpect(jsonPath("$.description").value("First description"));
+
+        send(put(BASE + "/C-D"), training(), versioned(described(created, "Second description"), 0))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Second description"));
+        mockMvc.perform(get(BASE + "/C-D").with(employee()))
+                .andExpect(jsonPath("$.description").value("Second description"));
+
+        send(put(BASE + "/C-D"), training(), versioned(described(created, "   "), 1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").doesNotExist());
+        send(post(BASE), training(), described(body("C-D2", "Too long", "Provider One", "https://courses.example.invalid/d", true),
+                "d".repeat(4001))).andExpect(status().isBadRequest());
+        send(post(BASE), training(), described(body("C-D3", "Max", "Provider One", "https://courses.example.invalid/d", true),
+                "d".repeat(4000))).andExpect(status().isCreated());
+    }
+
+    @Test
     void validatesTheCourseAndTheRoles() throws Exception {
         send(post(BASE), training(), body("C-2", "No URL", "Provider One", null, true)).andExpect(status().isBadRequest());
         send(post(BASE), training(), body("C-2", "No provider", null, "https://courses.example.invalid/2", true))
@@ -132,6 +156,29 @@ class CatalogIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get(BASE).with(asUser("finance@example.invalid", "ROLE_FINANCE"))).andExpect(status().isForbidden());
     }
 
+    @Test
+    void usageIsTrainingOnlyAndCountsEachLinkedPathOnce() throws Exception {
+        send(post(BASE), training(), body("C-1", "Course", "Provider", "https://example.invalid", true))
+                .andExpect(status().isCreated());
+        jdbc.update("insert into learning.learning_path values ('PATH', 'Path one')");
+        jdbc.update("insert into learning.learning_path_module values ('PATH','M1','C-1',true,1), ('PATH','M2','C-1',false,2)");
+        jdbc.update("""
+                insert into learning.training_request (request_id, requester_person_id, course_id, request_date,
+                    cost_eur, currency, paid, justification, state, created_at, updated_at, version)
+                values ('R1', gen_random_uuid(), 'C-1', current_date, 10, 'EUR', true, 'Training', 'PENDING', now(), now(), 0)
+                """);
+        jdbc.update("""
+                insert into learning.assignment (assignment_id, person_id, course_id, type, assigned_date, state, created_at, version)
+                values ('A1', gen_random_uuid(), 'C-1', 'VOLUNTARY', current_date, 'ACCEPTED', now(), 0)
+                """);
+        mockMvc.perform(get(BASE + "/C-1/usage").with(training())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths.length()").value(1)).andExpect(jsonPath("$.paths[0]").value("Path one"))
+                .andExpect(jsonPath("$.requests").value(1)).andExpect(jsonPath("$.mandatory").value(0))
+                .andExpect(jsonPath("$.voluntary").value(1));
+        mockMvc.perform(get(BASE + "/missing/usage").with(training())).andExpect(status().isNotFound());
+        mockMvc.perform(get(BASE + "/C-1/usage").with(employee())).andExpect(status().isForbidden());
+    }
+
     private ResultActions send(MockHttpServletRequestBuilder builder,
             RequestPostProcessor user, String json) throws Exception {
         return mockMvc.perform(builder.with(user).contentType(MediaType.APPLICATION_JSON).content(json));
@@ -146,6 +193,10 @@ class CatalogIntegrationTest extends AbstractIntegrationTest {
 
     private static String versioned(String json, long version) {
         return json.replaceFirst("\\{", "{\"expectedVersion\":" + version + ",");
+    }
+
+    private static String described(String json, String description) {
+        return json.replaceFirst("\\{", "{\"description\":\"" + description + "\",");
     }
 
     private static String quoted(String value) {

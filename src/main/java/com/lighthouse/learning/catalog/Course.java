@@ -28,6 +28,8 @@ class Course {
 
     private String title;
 
+    private String description;
+
     private String category;
 
     @Column(name = "duration_hours")
@@ -55,6 +57,7 @@ class Course {
         this.provider = blankToNull(command.provider());
         this.providerContentId = blankToNull(command.providerContentId());
         this.title = command.title().strip();
+        this.description = blankToNull(command.description());
         this.category = blankToNull(command.category());
         this.durationHours = command.durationHours();
         this.costEur = command.costEur();
@@ -62,12 +65,20 @@ class Course {
         this.externalUrl = blankToNull(command.externalUrl());
     }
 
+    void refreshFromCatalogue(CourseCommand command) {
+        String keptDescription = description;
+        apply(command);
+        if (description == null) {
+            description = keptDescription;
+        }
+    }
+
     void deactivate() {
         this.active = false;
     }
 
     CourseView toView() {
-        return new CourseView(courseId, title, provider, providerContentId, category, durationHours, costEur, active,
+        return new CourseView(courseId, title, description, provider, providerContentId, category, durationHours, costEur, active,
                 externalUrl, version);
     }
 

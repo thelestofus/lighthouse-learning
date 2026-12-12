@@ -1,4 +1,4 @@
-package com.lighthouse.learning.reminder;
+package com.lighthouse.learning.compliance;
 
 import com.lighthouse.learning.platform.http.TimeoutRequestFactories;
 import java.time.Duration;

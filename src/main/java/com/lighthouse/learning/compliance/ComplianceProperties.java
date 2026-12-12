@@ -1,4 +1,4 @@
-package com.lighthouse.learning.reminder;
+package com.lighthouse.learning.compliance;
 
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.boot.context.properties.ConfigurationProperties;

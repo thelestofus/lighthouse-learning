@@ -20,6 +20,7 @@ public record CourseCommand(
         @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal costEur,
         boolean active,
         @Size(max = 2000) String externalUrl,
+        @Size(max = 4000) String description,
         Long expectedVersion) {
 
     @AssertTrue(message = "An active course requires a provider and an external URL")
