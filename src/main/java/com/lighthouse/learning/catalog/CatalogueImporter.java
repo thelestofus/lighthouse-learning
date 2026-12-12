@@ -7,6 +7,7 @@ import com.lighthouse.learning.platform.audit.AuditService;
 import com.lighthouse.learning.platform.logging.OperationLog;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
 class CatalogueImporter implements DatasetImporter {
 
     private static final Set<String> TRUE_VALUES = Set.of("true", "yes", "y", "1", "si");
+
+    private static final int DURATION_SCALE = 6;
 
     private final CourseRepository courses;
     private final Validator validator;
@@ -79,15 +82,19 @@ class CatalogueImporter implements DatasetImporter {
         try {
             return Optional.of(new CourseCommand(courseId, record.text("Title").orElse(null),
                     record.text("Provider").orElse(null), record.text("ProviderContentID").orElse(null),
-                    record.text("Category").orElse(null), decimal(record, "DurationHours"),
-                    decimal(record, "CostEUR"), isActive(record), record.text("ExternalURL").orElse(null), null));
+                    record.text("Category").orElse(null), decimal(record, "DurationHours").map(CatalogueImporter::toDurationScale).orElse(null),
+                    decimal(record, "CostEUR").orElse(null), isActive(record), record.text("ExternalURL").orElse(null), null));
         } catch (NumberFormatException exception) {
             return Optional.empty();
         }
     }
 
-    private static BigDecimal decimal(DatasetRecord record, String column) {
-        return record.text(column).map(BigDecimal::new).orElse(null);
+    private static Optional<BigDecimal> decimal(DatasetRecord record, String column) {
+        return record.text(column).map(BigDecimal::new);
+    }
+
+    private static BigDecimal toDurationScale(BigDecimal duration) {
+        return duration.setScale(DURATION_SCALE, RoundingMode.HALF_UP);
     }
 
     private static boolean isActive(DatasetRecord record) {

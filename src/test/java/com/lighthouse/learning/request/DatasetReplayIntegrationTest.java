@@ -127,6 +127,24 @@ class DatasetReplayIntegrationTest extends AbstractRequestIntegrationTest {
     }
 
     @Test
+    void roundsACatalogueDurationBeyondSixDecimalsAndAppliesAnAssignmentToIt() {
+        Map<String, String> longDuration = new HashMap<>(course("C-LONG", "Long duration", "10.50", "true", "https://c.example.invalid/l"));
+        longDuration.put("DurationHours", "0.4166666666666667");
+        Map<String, String> assignment = Map.of("AssignmentID", "A-LONG-1", "EmployeeEmail", "employee@example.invalid",
+                "CourseID", "C-LONG", "Type", "Mandatory", "AssignedDate", "2026-11-20", "TargetDate", "2099-12-31");
+
+        deliver("TRAINING_CATALOGUE", true, List.of(longDuration));
+        awaitProcessed(1);
+        deliver("TRAINING_ASSIGNMENTS", true, List.of(assignment));
+        awaitProcessed(2);
+
+        assertThat(jdbc.queryForObject("SELECT duration_hours FROM learning.course WHERE course_id = 'C-LONG'", BigDecimal.class))
+                .isEqualByComparingTo("0.416667");
+        assertThat(importCounts("catalog.import")).containsExactly(Map.of("applied", "1"));
+        assertThat(jdbc.queryForList("SELECT course_id FROM learning.assignment", String.class)).containsExactly("C-LONG");
+    }
+
+    @Test
     void sendsADatasetWithoutImporterToTheDeadLetterQueueAndLeavesNoProcessedRow() {
         UUID eventId = UUID.randomUUID();
 
