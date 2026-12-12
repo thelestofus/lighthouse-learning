@@ -16,7 +16,6 @@ import org.springframework.web.client.RestClient;
 class ServiceTokenClient {
 
     private static final Duration RENEW_MARGIN = Duration.ofSeconds(30);
-    private static final String TOKEN_PATH = "/protocol/openid-connect/token";
 
     private final RestClient tokenRestClient;
     private final IntegrationsProperties properties;
@@ -34,7 +33,7 @@ class ServiceTokenClient {
 
     private void refresh() {
         TokenResponse response = tokenRestClient.post()
-                .uri(security.issuer() + TOKEN_PATH)
+                .uri(properties.tokenEndpoint(security.issuer()))
                 .body(credentials())
                 .retrieve()
                 .body(TokenResponse.class);
