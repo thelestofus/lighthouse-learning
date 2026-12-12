@@ -126,6 +126,20 @@ public abstract class AbstractRequestIntegrationTest extends AbstractIntegration
         return total == null ? 0 : total;
     }
 
+    protected List<String> inboxTypes(RequestPostProcessor login) throws Exception {
+        String response = mockMvc.perform(get("/api/learning/notifications").param("size", "100").with(login))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return JsonPath.read(response, "$.items[*].type");
+    }
+
+    protected void assertPersonalNotice(UUID recipient, String type, RequestPostProcessor login) throws Exception {
+        assertThat(notifications(recipient, type)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM learning.notification WHERE recipient_person_id = ? AND type = ? AND recipient_role IS NULL",
+                Integer.class, recipient, type)).isEqualTo(1);
+        assertThat(inboxTypes(login)).containsOnlyOnce(type);
+    }
+
     protected void importDataset(String datasetType, boolean initialLoad, List<Map<String, String>> rows) {
         rabbit.send(MessagingNames.EVENTS_EXCHANGE, "compliance.dataset.imported",
                 TestEvents.datasetImported(UUID.randomUUID(), datasetType, initialLoad, rows));

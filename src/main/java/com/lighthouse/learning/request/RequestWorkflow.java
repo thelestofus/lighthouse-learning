@@ -1,6 +1,9 @@
 package com.lighthouse.learning.request;
 
+import com.lighthouse.learning.people.PeopleDirectory;
+import com.lighthouse.learning.people.Person;
 import com.lighthouse.learning.platform.messaging.EventPublisher;
+import com.lighthouse.learning.platform.web.ApiException;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +21,14 @@ class RequestWorkflow {
     private final ApprovalDecisionRepository decisions;
     private final EventPublisher events;
     private final RequestNotifier notifier;
+    private final PeopleDirectory directory;
     private final Clock clock;
+
+    void requireManager(Person requester) {
+        if (directory.managerOf(requester.personId()).isEmpty()) {
+            throw ApiException.conflict("no-manager", "The requester has no active direct manager to approve the request.");
+        }
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     TrainingRequest open(NewRequest newRequest, boolean notify) {

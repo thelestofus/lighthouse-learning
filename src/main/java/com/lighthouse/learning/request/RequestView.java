@@ -9,7 +9,8 @@ import java.util.UUID;
 public record RequestView(String id, UUID personId, String person, String businessUnit, String courseId, String course,
         String provider, BigDecimal durationHours, BigDecimal costEur, String currency, boolean paid, LocalDate sent,
         String justification, RequestState state, RequestStage stage, long version, Instant waitingSince,
-        Instant closedOn, String manager, List<StepView> steps, List<DecisionView> decisions) {
+        Instant closedOn, String manager, List<StepView> steps, List<DecisionView> decisions, String certificationId,
+        String certificationName) {
 
     public record StepView(RequestStage role, String status, String actor, Instant date) {
     }

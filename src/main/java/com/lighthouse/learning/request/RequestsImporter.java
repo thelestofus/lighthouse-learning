@@ -65,7 +65,7 @@ class RequestsImporter implements DatasetImporter {
         try {
             Optional<LocalDate> requestDate = record.text("RequestDate").map(LocalDate::parse);
             BigDecimal cost = record.text("CostEUR").map(BigDecimal::new).orElse(course.get().costEur());
-            return requestDate.map(date -> new NewRequest(requestId, requester.get(), course.get().id(), cost,
+            return requestDate.map(date -> new NewRequest(requestId, requester.get(), course.get().id(), null, cost,
                     record.text("Justification").orElse(""), date));
         } catch (DateTimeParseException | NumberFormatException exception) {
             return Optional.empty();

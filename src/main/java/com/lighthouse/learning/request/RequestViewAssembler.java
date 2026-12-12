@@ -2,6 +2,7 @@ package com.lighthouse.learning.request;
 
 import com.lighthouse.learning.catalog.CourseService;
 import com.lighthouse.learning.catalog.CourseView;
+import com.lighthouse.learning.certification.CertificationDirectory;
 import com.lighthouse.learning.people.PeopleDirectory;
 import com.lighthouse.learning.people.Person;
 import java.util.Collection;
@@ -22,6 +23,7 @@ class RequestViewAssembler {
 
     private final ApprovalDecisionRepository decisions;
     private final CourseService courses;
+    private final CertificationDirectory certifications;
     private final PeopleDirectory directory;
 
     RequestView assemble(TrainingRequest request) {
@@ -32,11 +34,13 @@ class RequestViewAssembler {
         List<String> requestIds = requests.stream().map(TrainingRequest::getRequestId).toList();
         Map<String, List<ApprovalDecision>> decisionsByRequest = decisions.findByRequestIdInOrderBySequence(requestIds).stream()
                 .collect(Collectors.groupingBy(ApprovalDecision::getRequestId));
-        Map<String, CourseView> courseById = courses.findAll(requests.stream().map(TrainingRequest::getCourseId).toList());
+        Map<String, CourseView> courseById = courses.findAll(requests.stream().map(TrainingRequest::getCourseId).filter(Objects::nonNull).toList());
+        Map<String, String> certificationNames = certifications.namesOf(
+                requests.stream().map(TrainingRequest::getCertificationId).filter(Objects::nonNull).toList());
         Map<UUID, Person> people = people(requests, decisionsByRequest.values());
         return requests.stream()
                 .map(request -> viewOf(request, decisionsByRequest.getOrDefault(request.getRequestId(), List.of()),
-                        courseById.get(request.getCourseId()), people))
+                        courseById.get(request.getCourseId()), certificationNames, people))
                 .toList();
     }
 
@@ -52,7 +56,7 @@ class RequestViewAssembler {
     }
 
     private RequestView viewOf(TrainingRequest request, List<ApprovalDecision> decided, CourseView course,
-            Map<UUID, Person> people) {
+            Map<String, String> certificationNames, Map<UUID, Person> people) {
         Person requester = people.get(request.getRequesterPersonId());
         List<RequestView.DecisionView> decisionViews = decided.stream().map(decision -> decisionView(decision, people)).toList();
         boolean pending = request.isPending();
@@ -63,7 +67,7 @@ class RequestViewAssembler {
                 request.isPaid(), request.getRequestDate(), request.getJustification(), request.getState(),
                 request.getStage(), request.getVersion(), pending ? request.getUpdatedAt() : null,
                 pending ? null : request.getUpdatedAt(), managerName(requester, people), RequestSteps.of(request, decisionViews),
-                decisionViews);
+                decisionViews, request.getCertificationId(), certificationNames.get(request.getCertificationId()));
     }
 
     private static RequestView.DecisionView decisionView(ApprovalDecision decision, Map<UUID, Person> people) {

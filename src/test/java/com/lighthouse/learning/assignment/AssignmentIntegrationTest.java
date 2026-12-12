@@ -23,6 +23,7 @@ class AssignmentIntegrationTest extends AbstractAssignmentIntegrationTest {
         assertThat(outboxEvents("learning.assignment.created")).isEqualTo(2);
         assertThat(notifications(EMPLOYEE, "MANDATORY_ASSIGNED")).isEqualTo(1);
         assertThat(notifications(OTHER_EMPLOYEE, "MANDATORY_ASSIGNED")).isEqualTo(1);
+        assertPersonalNotice(EMPLOYEE, "MANDATORY_ASSIGNED", employee());
     }
 
     @Test
@@ -51,7 +52,7 @@ class AssignmentIntegrationTest extends AbstractAssignmentIntegrationTest {
         bulk(manager(), List.of(EMPLOYEE, OTHER_EMPLOYEE), FREE_COURSE, "MANDATORY", "2099-12-31").andExpect(status().isNotFound());
 
         assertThat(count("assignment")).isEqualTo(1);
-        assertThat(notifications(EMPLOYEE, "RECOMMENDATION_RECEIVED")).isEqualTo(1);
+        assertPersonalNotice(EMPLOYEE, "RECOMMENDATION_RECEIVED", employee());
     }
 
     @Test

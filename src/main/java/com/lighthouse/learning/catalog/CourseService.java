@@ -2,6 +2,7 @@ package com.lighthouse.learning.catalog;
 
 import com.lighthouse.learning.platform.audit.AuditService;
 import com.lighthouse.learning.platform.logging.OperationLog;
+import com.lighthouse.learning.platform.messaging.EventPublisher;
 import com.lighthouse.learning.platform.security.AuthenticatedUser;
 import com.lighthouse.learning.platform.web.ApiException;
 import com.lighthouse.learning.platform.web.PageView;
@@ -24,8 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class CourseService {
 
+    static final String CHANGED = "learning.course.changed";
+
     private final CourseRepository courses;
     private final AuditService audit;
+    private final EventPublisher events;
 
     @Transactional(readOnly = true)
     public PageView<CourseView> list(String query, String provider, Boolean active, int page, int size) {
@@ -66,7 +70,9 @@ public class CourseService {
         if (courses.existsById(command.courseId())) {
             throw ApiException.conflict("course-exists", "A course with this id already exists.");
         }
-        CourseView created = courses.save(Course.create(command.courseId(), command)).toView();
+        Course course = courses.save(Course.create(command.courseId(), command));
+        CourseView created = course.toView();
+        events.publish(CHANGED, CourseEventPayload.of(course));
         finish(operation, user, "catalog.create", created.id());
         return created;
     }
@@ -78,6 +84,7 @@ public class CourseService {
         requireCurrentVersion(course, command);
         course.apply(command);
         courses.flush();
+        events.publish(CHANGED, CourseEventPayload.of(course));
         finish(operation, user, "catalog.update", courseId);
         return course.toView();
     }
@@ -88,6 +95,7 @@ public class CourseService {
         Course course = require(courseId);
         course.deactivate();
         courses.flush();
+        events.publish(CHANGED, CourseEventPayload.of(course));
         finish(operation, user, "catalog.deactivate", courseId);
         return course.toView();
     }

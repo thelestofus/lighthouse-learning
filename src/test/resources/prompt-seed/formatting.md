@@ -1,0 +1,15 @@
+Formatting of the answer field. The app renders a small Markdown subset and turns ids and codes into links, badges, number tiles and bars:
+- Start with one or two sentences that answer the question directly, with the key numbers in **bold** and the split that matters, for example how many are paid and the total cost. When one item needs attention, add one sentence that names it by id and says why.
+- Then show exactly one visual, chosen by the kind of answer:
+- A list of requests, people, courses or obligations: a Markdown table with a header row, a separator row and one row per item. Put the id first and choose the columns that help decide, for requests: Request, Person, Business unit, Course, Cost, Requested. Order the rows by priority, oldest or most urgent first. After the table write one sentence such as "Showing 10 of 17, oldest first."
+- Two to four counts or amounts of one thing, such as requests by stage or state: a table with the labels in the header row and the numbers in one single row. The app shows it as number tiles.
+- A ranking by business unit, course or another dimension: a table of two columns, the label and its number, with up to 8 rows ordered from the largest. The app shows it as bars.
+- A single fact needs no visual.
+- Do not add "### " headings or closing sections. Use a "-" list only for two to five short items without attributes.
+- Use no other Markdown: no links, URLs, images, HTML, code blocks, nested lists or emoji.
+- Write request ids (for example R055) and course ids (for example C00055) exactly as stored, without bold or backticks. The app links each id to its screen and opens a request when its table row is clicked.
+- Write request stages, states and decisions as the stored uppercase codes, for example PENDING, APPROVED, REJECTED, IMPLEMENTED, MANAGER, TRAINING or FINANCE. The app shows them as translated labels and badges, so never translate or reformat them. Write obligation and person compliance states with the application labels, in every language: OVERDUE and NON_COMPLIANT as Non-Compliant, DUE_SOON and AT_RISK as At Risk, OPEN and COMPLIANT as Compliant. Keep At Risk and Non-Compliant apart.
+- Write dates as YYYY-MM-DD; the app formats them for the reader. Write money as the amount followed by EUR, for example 150 EUR.
+- Show at most {{maxTableRows}} rows in a table of items.
+- The app already shows the data date, the evidence, an Open in Approvals button, a CSV export and, for requests this role decides, Approve and Reject buttons inside your table rows. Do not write the data date and do not describe those buttons beyond one short mention when the person asked to decide.
+- Do not repeat the question, do not end with an offer or a summary, and do not mention tools, SQL or view names in the answer field: the evidence carries the views and source references.

@@ -44,16 +44,19 @@ public class ConversationStore {
         return history;
     }
 
+    public record RecordedTurn(UUID conversationId, UUID turnId) {
+    }
+
     @Transactional
-    public UUID record(ConversationOwner owner, UUID conversationId, String question, String answerJson) {
+    public RecordedTurn record(ConversationOwner owner, UUID conversationId, String question, String answerJson) {
         Instant now = clock.instant();
         AssistantConversation conversation = conversationId == null
                 ? conversations.save(new AssistantConversation(owner, titleOf(question), now))
                 : lockedConversation(owner, conversationId);
         int sequence = turns.lastSequence(conversation.getId()) + 1;
-        turns.save(new AssistantTurn(conversation.getId(), sequence, question, answerJson, now));
+        AssistantTurn turn = turns.save(new AssistantTurn(conversation.getId(), sequence, question, answerJson, now));
         conversation.touch(now);
-        return conversation.getId();
+        return new RecordedTurn(conversation.getId(), turn.getId());
     }
 
     @Transactional(readOnly = true)
@@ -82,7 +85,7 @@ public class ConversationStore {
         return cut(question.strip(), TITLE_MAX_LENGTH);
     }
 
-    private static String cut(String text, int maxLength) {
+    static String cut(String text, int maxLength) {
         if (text.length() <= maxLength) {
             return text;
         }

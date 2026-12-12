@@ -31,7 +31,7 @@ public class CertificationService {
         boolean hasFile = file != null && !file.isEmpty();
         requireValid(owner, command, hasFile);
         StoredEvidence stored = hasFile ? store(operation, owner, file) : null;
-        Certification registered = persist(user, newCertification(owner, command, stored), stored);
+        Certification registered = persist(user, owner, newCertification(owner, command, stored), stored);
         operation.success(Map.of("certificationId", registered.getCertificationId(), "state", registered.getState().name()));
         return assembler.assemble(registered);
     }
@@ -44,10 +44,17 @@ public class CertificationService {
         if (command.expirationDate().isBefore(command.obtainedDate())) {
             throw ApiException.badRequest("The expiration date cannot be before the obtained date.");
         }
+        if (Boolean.TRUE.equals(command.paid()) && (command.costEur() == null || command.costEur().signum() <= 0)) {
+            throw ApiException.badRequest("A paid certification requires a cost greater than zero.");
+        }
+        requireOwnRenewal(owner, command);
+    }
+
+    private void requireOwnRenewal(Person owner, CertificationCommand command) {
         if (StringUtils.hasText(command.renewsCertificationId())) {
-            certifications.findById(command.renewsCertificationId())
+            certifications.findById(command.renewsCertificationId().strip())
                     .filter(renewed -> renewed.getPersonId().equals(owner.personId()))
-                    .orElseThrow(CertificationAccess::notFound);
+                    .orElseThrow(() -> ApiException.badRequest("The renewed certification must be one of your own certifications."));
         }
     }
 
@@ -64,9 +71,9 @@ public class CertificationService {
         return new StoredEvidence(objectKey, upload.sha256(), upload.contentType(), upload.fileName());
     }
 
-    private Certification persist(AuthenticatedUser user, NewCertification registration, StoredEvidence stored) {
+    private Certification persist(AuthenticatedUser user, Person owner, NewCertification registration, StoredEvidence stored) {
         try {
-            return registrar.register(user, registration);
+            return registrar.register(user, owner, registration);
         } catch (RuntimeException exception) {
             discard(stored);
             throw exception;
@@ -94,6 +101,7 @@ public class CertificationService {
                 command.obtainedDate(), command.expirationDate(), command.roleRelevant(), Boolean.TRUE.equals(command.paid()),
                 command.costEur() == null ? BigDecimal.ZERO : command.costEur(),
                 StringUtils.hasText(command.evidenceReference()) ? command.evidenceReference().strip() : null,
-                stored, StringUtils.hasText(command.renewsCertificationId()) ? command.renewsCertificationId().strip() : null);
+                stored, StringUtils.hasText(command.renewsCertificationId()) ? command.renewsCertificationId().strip() : null,
+                StringUtils.hasText(command.justification()) ? command.justification().strip() : "");
     }
 }

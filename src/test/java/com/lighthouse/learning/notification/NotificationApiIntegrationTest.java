@@ -9,12 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.lighthouse.learning.support.AbstractIntegrationTest;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -83,6 +85,57 @@ class NotificationApiIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT read_at IS NULL FROM learning.notification", Boolean.class)).isTrue();
         mockMvc.perform(post(BASE + "/" + UUID.randomUUID() + "/read").with(ana())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void marksAllOwnUnreadNotificationsAsReadAndLeavesOtherPeoplesUntouched() throws Exception {
+        notifications.notify(ANA, "t1", Map.of(), UUID.randomUUID());
+        notifications.notify(ANA, "t2", Map.of(), UUID.randomUUID());
+        notifications.notify(ANA, "t3", Map.of(), UUID.randomUUID());
+        notifications.notify(BRUNO, "t1", Map.of(), UUID.randomUUID());
+        String alreadyRead = jdbc.queryForObject("SELECT id::text FROM learning.notification WHERE type = 't3'", String.class);
+        mockMvc.perform(post(BASE + "/" + alreadyRead + "/read").with(ana())).andExpect(status().isOk());
+
+        mockMvc.perform(post(BASE + "/read").with(ana()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.marked").value(2));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning.notification WHERE recipient_person_id = ? AND read_at IS NULL",
+                Integer.class, ANA)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning.notification WHERE recipient_person_id = ? AND read_at IS NULL",
+                Integer.class, BRUNO)).isEqualTo(1);
+        mockMvc.perform(post(BASE + "/read").with(ana()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(jsonPath("$.marked").value(0));
+    }
+
+    @Test
+    void marksOnlyTheListedOwnNotificationsAsRead() throws Exception {
+        notifications.notify(ANA, "t1", Map.of(), UUID.randomUUID());
+        notifications.notify(ANA, "t2", Map.of(), UUID.randomUUID());
+        notifications.notify(BRUNO, "t1", Map.of(), UUID.randomUUID());
+        String own = jdbc.queryForObject("SELECT id::text FROM learning.notification WHERE type = 't1' AND recipient_person_id = ?", String.class, ANA);
+        String other = jdbc.queryForObject("SELECT id::text FROM learning.notification WHERE recipient_person_id = ?", String.class, BRUNO);
+
+        mockMvc.perform(post(BASE + "/read").with(ana()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notificationIds\":[\"" + own + "\",\"" + other + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.marked").value(1));
+
+        assertThat(jdbc.queryForList("SELECT type FROM learning.notification WHERE recipient_person_id = ? AND read_at IS NULL", String.class, ANA))
+                .containsExactly("t2");
+        assertThat(jdbc.queryForObject("SELECT read_at IS NULL FROM learning.notification WHERE recipient_person_id = ?", Boolean.class, BRUNO)).isTrue();
+    }
+
+    @Test
+    void rejectsAnEmptyOrOversizedListOfNotificationsToMarkAsRead() throws Exception {
+        mockMvc.perform(post(BASE + "/read").with(ana()).contentType(MediaType.APPLICATION_JSON).content("{\"notificationIds\":[]}"))
+                .andExpect(status().isBadRequest());
+        String ids = String.join(",", IntStream.range(0, 101).mapToObj(i -> "\"" + UUID.randomUUID() + "\"").toList());
+        mockMvc.perform(post(BASE + "/read").with(ana()).contentType(MediaType.APPLICATION_JSON).content("{\"notificationIds\":[" + ids + "]}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post(BASE + "/read").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(BASE + "/read").with(asUser("ana@example.invalid", "ROLE_ADMIN")).contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andExpect(status().isForbidden());
     }
 
     @Test

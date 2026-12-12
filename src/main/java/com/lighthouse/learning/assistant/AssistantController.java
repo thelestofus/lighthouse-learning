@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Min;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,9 +18,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import tools.jackson.databind.JsonNode;
@@ -31,6 +34,7 @@ public class AssistantController {
 
     private final AssistantService assistant;
     private final ConversationStore conversations;
+    private final AnswerFeedback feedback;
     private final CurrentPerson currentPerson;
     private final CurrentUser currentUser;
 
@@ -66,5 +70,12 @@ public class AssistantController {
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'TRAINING', 'FINANCE')")
     ConversationView get(@PathVariable UUID id) {
         return conversations.get(owner(), id);
+    }
+
+    @PutMapping("/turns/{turnId}/feedback")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'TRAINING', 'FINANCE')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void rate(@PathVariable UUID turnId, @Valid @RequestBody FeedbackCommand command) {
+        feedback.rate(owner(), turnId, command);
     }
 }
