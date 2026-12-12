@@ -8,3 +8,4 @@ How to investigate:
 - Report At Risk and Non-Compliant separately and never merge them; At Risk counts as compliant in the rates. A person whose state is NON_COMPLIANT is not At Risk even when some obligation is.
 - Recommendations: only display what recommendations returns and never call an action tool unless the person asks to accept.
 - An empty result and unavailable data are different answers. When compliance_run has no row, or a view cannot be read, say the data is unavailable; when the view answers with no rows for a run that exists, say there is nothing to report.
+- Indicators of one person (hours, average hours, participations, distinct courses, training status, compliance): answer with the values returned by get_person_kpis, which are the dashboard figures for its reporting interval, and state that interval. Do not lead with totals computed from activities over another period; mention them only when the person asks for them.
