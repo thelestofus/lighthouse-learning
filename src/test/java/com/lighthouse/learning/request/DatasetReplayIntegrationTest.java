@@ -6,7 +6,9 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import com.lighthouse.learning.platform.messaging.MessagingNames;
 import com.lighthouse.learning.support.TestEvents;
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -109,6 +111,19 @@ class DatasetReplayIntegrationTest extends AbstractRequestIntegrationTest {
         assertThat(jdbc.queryForList("SELECT course_id FROM learning.course WHERE course_id IN ('C-NOCOST', 'C-COST')", String.class))
                 .containsExactly("C-COST");
         assertThat(importCounts("catalog.import")).containsExactly(Map.of("applied", "1", "rejected_missing_cost", "1"));
+    }
+
+    @Test
+    void importsACatalogueRowWithSixDecimalsInTheDuration() {
+        Map<String, String> precise = new HashMap<>(course("C-PRECISE", "Precise duration", "10.50", "true", "https://c.example.invalid/p"));
+        precise.put("DurationHours", "7.015389");
+
+        deliver("TRAINING_CATALOGUE", true, List.of(precise));
+        awaitProcessed(1);
+
+        assertThat(jdbc.queryForObject("SELECT duration_hours FROM learning.course WHERE course_id = 'C-PRECISE'", BigDecimal.class))
+                .isEqualByComparingTo("7.015389");
+        assertThat(importCounts("catalog.import")).containsExactly(Map.of("applied", "1"));
     }
 
     @Test

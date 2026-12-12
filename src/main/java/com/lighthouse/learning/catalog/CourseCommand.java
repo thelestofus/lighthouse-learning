@@ -16,7 +16,7 @@ public record CourseCommand(
         @Size(max = 100) String provider,
         @Size(max = 200) String providerContentId,
         @Size(max = 100) String category,
-        @DecimalMin("0") @Digits(integer = 6, fraction = 2) BigDecimal durationHours,
+        @DecimalMin("0") @Digits(integer = 6, fraction = 6) BigDecimal durationHours,
         @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal costEur,
         boolean active,
         @Size(max = 2000) String externalUrl,
