@@ -68,6 +68,30 @@ class AiPromptIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void seedsChartGuidanceAndOffersBuildChartToTheRolesThatQueryData() {
+        Map<String, Object> parts = JsonPath.read((String) jdbc.queryForMap("SELECT parts::text AS parts FROM learning.ai_prompt WHERE revision = 1").get("parts"), "$");
+
+        assertThat((String) parts.get("formatting")).contains("call {{chartTool}} once per chart", "such as [[chart:c1]], alone on its own line",
+                "if it refuses again, show a table instead.");
+        assertThat(jdbc.queryForList("""
+                SELECT DISTINCT role FROM learning.ai_role_policy
+                WHERE published_by = 'system' AND (settings -> 'tools') ? 'build_chart' AND (settings -> 'tools') ? 'run_sql'
+                """, String.class)).contains("manager", "training", "finance");
+    }
+
+    @Test
+    void letsTheAssistantSuggestCatalogueCoursesAndMentionLimitedAccessOnlyWithoutRows() {
+        Map<String, Object> parts = JsonPath.read((String) jdbc.queryForMap("SELECT parts::text AS parts FROM learning.ai_prompt WHERE revision = 1").get("parts"), "$");
+
+        assertThat((String) parts.get("investigation"))
+                .contains("choose from analytics.courses yourself", "say that it is your suggestion")
+                .doesNotContain("only display what recommendations returns");
+        assertThat((String) parts.get("rules"))
+                .contains("Say that your access is limited only when the tools returned no row about the person asked about.")
+                .doesNotContain("say that your access is limited to the rows you were given");
+    }
+
+    @Test
     void returnsTheSectionsAndTheRevisionsLatestFirst() throws Exception {
         STUBS.reply(UPSTREAM_SECTIONS, 200, SECTIONS, Map.of());
 

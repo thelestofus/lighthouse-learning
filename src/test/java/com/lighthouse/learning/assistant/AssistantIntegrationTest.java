@@ -37,16 +37,17 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
     void adminPublishesAnExclusiveVersionAndItAppliesToBothQuestionEndpoints() throws Exception {
         String path = "/api/learning/admin/ai/employee";
         RequestPostProcessor admin = asUser("operator", "ROLE_ADMIN");
+        int seeded = policyRevision("employee");
         String body = """
-                {"revision":0,"policy":{"enabled":false,"skills":[],"model":"deterministic","prompt":"","tools":[]}}
-                """;
+                {"revision":%d,"policy":{"enabled":false,"skills":[],"model":"deterministic","prompt":"","tools":[]}}
+                """.formatted(seeded);
         try {
             mockMvc.perform(get(path).with(employee())).andExpect(status().isForbidden());
             mockMvc.perform(put(path).with(training()).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isForbidden());
             mockMvc.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.revisions[0].publishedBy").value("operator"))
-                    .andExpect(jsonPath("$.revisions[0].revision").value(1));
+                    .andExpect(jsonPath("$.revisions[0].revision").value(seeded + 1));
             mockMvc.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isConflict());
             ask(employee(), "Question").andExpect(status().isForbidden());
@@ -56,7 +57,7 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
             assertThat(STUBS.received(STREAM)).isEmpty();
             assertThat(count("assistant_usage")).isZero();
         } finally {
-            jdbc.update("DELETE FROM learning.ai_role_policy WHERE role = 'employee' AND revision > 0");
+            jdbc.update("DELETE FROM learning.ai_role_policy WHERE role = 'employee' AND revision > ?", seeded);
         }
     }
 
@@ -83,7 +84,7 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
         assertThat(sections).containsExactlyInAnyOrderEntriesOf(base);
         assertThat(sections.keySet()).containsExactly("identity", "rules", "actions", "investigation", "catalog", "formatting",
                 "follow-ups", "example");
-        assertThat(usageRow()).containsEntry("prompt_revision", 1).containsEntry("policy_revision", 0);
+        assertThat(usageRow()).containsEntry("prompt_revision", 1).containsEntry("policy_revision", policyRevision("employee"));
     }
 
     @Test
@@ -112,7 +113,7 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
         assertThat((String) JsonPath.read(forwarded, "$.policy.sections.rules")).isEqualTo("Base rules v2");
         assertThat((String) JsonPath.read(forwarded, "$.policy.sections.catalog")).isEmpty();
         assertThat((String) JsonPath.read(forwarded, "$.policy.sections.identity")).isEqualTo(basePrompt(1).get("identity"));
-        assertThat(usageRow()).containsEntry("prompt_revision", 2).containsEntry("policy_revision", 0)
+        assertThat(usageRow()).containsEntry("prompt_revision", 2).containsEntry("policy_revision", policyRevision("manager"))
                 .containsEntry("role", "manager");
     }
 
@@ -199,16 +200,17 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
     void forwardsTheEditedPromptSectionsOfThePublishedPolicy() throws Exception {
         String path = "/api/learning/admin/ai/employee";
         RequestPostProcessor admin = asUser("operator", "ROLE_ADMIN");
+        int seeded = policyRevision("employee");
         try {
             mockMvc.perform(get(path).with(admin)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.models[2]").value("auto"))
                     .andExpect(jsonPath("$.revisions[0].policy.sections").doesNotExist());
-            mockMvc.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON).content(policyWith("{\"persona\":\"x\"}")))
+            mockMvc.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON).content(policyWith(seeded, "{\"persona\":\"x\"}")))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("Unknown prompt section."));
             mockMvc.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON)
-                    .content(policyWith("{\"identity\":\"%s\"}".formatted("x".repeat(8_001))))).andExpect(status().isBadRequest());
+                    .content(policyWith(seeded, "{\"identity\":\"%s\"}".formatted("x".repeat(8_001))))).andExpect(status().isBadRequest());
             mockMvc.perform(put(path).with(admin).contentType(MediaType.APPLICATION_JSON)
-                            .content(policyWith("{\"identity\":\"You are Lighthouse.\",\"example\":\"\"}")))
+                            .content(policyWith(seeded, "{\"identity\":\"You are Lighthouse.\",\"example\":\"\"}")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.revisions[0].policy.model").value("auto"))
                     .andExpect(jsonPath("$.revisions[0].policy.sections.identity").value("You are Lighthouse."))
@@ -224,9 +226,9 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
             assertThat((String) JsonPath.read(forwarded, "$.policy.sections.rules")).isEqualTo(basePrompt(1).get("rules"));
             assertThat((Map<?, ?>) JsonPath.read(forwarded, "$.policy.sections")).hasSize(8);
             assertThat(usageRow()).containsEntry("model", "gpt-test").containsEntry("tier", "standard")
-                    .containsEntry("prompt_revision", 1).containsEntry("policy_revision", 1);
+                    .containsEntry("prompt_revision", 1).containsEntry("policy_revision", seeded + 1);
         } finally {
-            jdbc.update("DELETE FROM learning.ai_role_policy WHERE role = 'employee' AND revision > 0");
+            jdbc.update("DELETE FROM learning.ai_role_policy WHERE role = 'employee' AND revision > ?", seeded);
         }
     }
 
@@ -296,7 +298,8 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
     @Test
     void forwardsTheHistoryOfThePreviousTurnAndAppendsTheNextSequence() throws Exception {
         STUBS.reply(INVESTIGATIONS, 200, ANSWER, Map.of());
-        String conversationId = conversationIdOf(ask(employee(), "What is due soon?").andReturn().getResponse().getContentAsString());
+        String first = ask(employee(), "What is due soon?").andReturn().getResponse().getContentAsString();
+        String conversationId = conversationIdOf(first);
 
         askInConversation(employee(), "And after that?", conversationId)
                 .andExpect(status().isOk())
@@ -308,6 +311,7 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
         mockMvc.perform(get("/api/learning/assistant/conversations/" + conversationId).with(employee()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.turns.length()").value(2))
+                .andExpect(jsonPath("$.turns[0].id").value((String) JsonPath.read(first, "$.turnId")))
                 .andExpect(jsonPath("$.turns[0].sequence").value(1))
                 .andExpect(jsonPath("$.turns[0].question").value("What is due soon?"))
                 .andExpect(jsonPath("$.turns[0].answer.answer").value("Two courses are due"))
@@ -416,7 +420,7 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
         assertThat(STUBS.received(INVESTIGATIONS)).isEmpty();
         assertThat(usageRow()).containsEntry("outcome", "answered").containsEntry("mode", "deterministic")
                 .containsEntry("conversation_id", UUID.fromString(conversationId)).containsEntry("turn_id", UUID.fromString(turnId))
-                .containsEntry("prompt_revision", 1).containsEntry("policy_revision", 0);
+                .containsEntry("prompt_revision", 1).containsEntry("policy_revision", policyRevision("employee"));
     }
 
     @Test
@@ -522,8 +526,12 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
         return jdbc.queryForMap("SELECT * FROM learning.assistant_usage");
     }
 
-    private static String policyWith(String sections) {
-        return "{\"revision\":0,\"policy\":{\"enabled\":true,\"skills\":[],\"model\":\"auto\",\"prompt\":\"\","
+    private int policyRevision(String role) {
+        return jdbc.queryForObject("SELECT max(revision) FROM learning.ai_role_policy WHERE role = ?", Integer.class, role);
+    }
+
+    private static String policyWith(int revision, String sections) {
+        return "{\"revision\":" + revision + ",\"policy\":{\"enabled\":true,\"skills\":[],\"model\":\"auto\",\"prompt\":\"\","
                 + "\"tools\":[\"list_views\",\"describe_view\",\"run_sql\",\"get_evidence\"],\"sections\":" + sections + "}}";
     }
 

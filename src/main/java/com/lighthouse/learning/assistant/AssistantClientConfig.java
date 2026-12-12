@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 class AssistantClientConfig {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
-    private static final Duration INVESTIGATION_READ_TIMEOUT = Duration.ofSeconds(70);
+    private static final Duration INVESTIGATION_READ_TIMEOUT = Duration.ofSeconds(250);
     private static final Duration TOKEN_READ_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration ADMIN_READ_TIMEOUT = Duration.ofSeconds(5);
 
