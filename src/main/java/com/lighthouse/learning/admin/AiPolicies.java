@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
@@ -15,7 +16,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class AiPolicies {
 
-    private static final List<String> TOOLS = List.of("list_views", "describe_view", "run_sql", "get_evidence");
+    private static final List<String> READ_TOOLS = List.of("list_views", "describe_view", "run_sql", "get_evidence");
+    private static final Map<String, List<String>> ACTION_TOOLS = Map.of(
+            "employee", List.of("accept_recommendations", "enrol_course"),
+            "manager", List.of("decide_request", "accept_recommendations", "enrol_course", "send_reminder"),
+            "training", List.of("decide_request", "decide_certification", "accept_recommendations", "enrol_course"),
+            "finance", List.of("decide_request"));
     private static final Map<String, List<String>> SKILLS = Map.of(
             "employee", List.of("ACCEPT_RECOMMENDATIONS"),
             "manager", List.of("REMINDER", "REQUEST_DECISIONS"),
@@ -41,7 +47,7 @@ public class AiPolicies {
     }
 
     Editor editor(String role) {
-        return new Editor(history(role, 20), models, TOOLS, SKILLS.get(role));
+        return new Editor(history(role, 20), models, toolsOf(role), SKILLS.get(role));
     }
 
     public AiPolicy forInvestigation() {
@@ -64,7 +70,7 @@ public class AiPolicies {
 
     Editor publish(String role, int expected, AiPolicy policy) {
         requireRole(role);
-        if (!models.contains(policy.model()) || !TOOLS.containsAll(policy.tools()) || !SKILLS.get(role).containsAll(policy.skills())) {
+        if (!models.contains(policy.model()) || !toolsOf(role).containsAll(policy.tools()) || !SKILLS.get(role).containsAll(policy.skills())) {
             throw ApiException.badRequest("Unknown model, skill or MCP tool for this role.");
         }
         int inserted = jdbc.sql("""
@@ -75,6 +81,10 @@ public class AiPolicies {
                 """).params(role, mapper.writeValueAsString(policy), user.require().username(), role, expected).update();
         if (inserted == 0) throw ApiException.conflict("Reload the published policy before saving.");
         return editor(role);
+    }
+
+    private static List<String> toolsOf(String role) {
+        return Stream.concat(READ_TOOLS.stream(), ACTION_TOOLS.get(role).stream()).toList();
     }
 
     private static void requireRole(String role) {
