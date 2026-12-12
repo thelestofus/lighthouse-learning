@@ -43,6 +43,12 @@ class Course {
     @Column(name = "external_url")
     private String externalUrl;
 
+    @Column(name = "cover_key")
+    private String coverKey;
+
+    @Column(name = "cover_content_type")
+    private String coverContentType;
+
     @Version
     private Long version;
 
@@ -79,7 +85,11 @@ class Course {
 
     CourseView toView() {
         return new CourseView(courseId, title, description, provider, providerContentId, category, durationHours, costEur, active,
-                externalUrl, version);
+                externalUrl, version, coverToken());
+    }
+
+    private String coverToken() {
+        return coverKey == null ? null : coverKey.substring(coverKey.lastIndexOf('/') + 1);
     }
 
     private static String blankToNull(String value) {
