@@ -435,6 +435,21 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
     }
 
     @Test
+    void forwardsSpokenModeAndRelaysSpeechSeparatelyFromTheVisibleAnswer() throws Exception {
+        String speech = "{\"type\":\"speech\",\"text\":\"Two due.\",\"charts\":[{}],\"toolCalls\":[{}]}";
+        STUBS.reply(STREAM, 200, speech + "\n{\"type\":\"answer\"," + ANSWER.substring(1) + "\n", Map.of());
+        String[] lines = streamed(mockMvc.perform(post("/api/learning/assistant/questions").with(employee())
+                .header("Accept", "application/x-ndjson, application/json")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"question\":\"What's due?\",\"spoken\":true}"))).strip().split("\n");
+
+        assertThat((boolean) JsonPath.read(STUBS.received(STREAM).getFirst().body(), "$.spoken")).isTrue();
+        assertThat(lines).hasSize(2);
+        assertThat(lines[0]).isEqualTo("{\"type\":\"speech\",\"text\":\"Two due.\"}");
+        assertThat(lines[1]).contains("Two courses are due").doesNotContain("Two due.");
+    }
+
+    @Test
     void forwardsTextAndChartsButOnlyStoresTheCompletedAnswer() throws Exception {
         String delta = "{\"type\":\"delta\",\"text\":\"Olá 🌊\",\"charts\":[{\"id\":\"c1\"}],\"toolCalls\":[{}],\"usage\":{}}";
         STUBS.reply(STREAM, 200, delta + "\n{\"type\":\"delta\",\"text\":42}\n{\"type\":\"answer\"," + ANSWER.substring(1) + "\n", Map.of());
@@ -442,6 +457,7 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
         String[] lines = streamed(askStreaming(employee(), "What is due soon?")).strip().split("\n");
 
         assertThat(lines).hasSize(2);
+        assertThat(STUBS.received(STREAM).getFirst().body()).doesNotContain("\"spoken\"");
         assertThat((String) JsonPath.read(lines[0], "$.text")).isEqualTo("Olá 🌊");
         assertThat((String) JsonPath.read(lines[0], "$.charts[0].id")).isEqualTo("c1");
         assertThat(lines[0]).doesNotContain("toolCalls", "usage", "turnId");

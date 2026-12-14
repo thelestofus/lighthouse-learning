@@ -39,7 +39,7 @@ public class InMemoryEvidenceStorage implements EvidenceStorage {
         requireAvailable();
         byte[] content = objects.get(objectKey);
         if (content == null) {
-            throw new EvidenceStorageException("No such object", null);
+            throw new EvidenceStorageException.MissingObject(null);
         }
         return content.clone();
     }

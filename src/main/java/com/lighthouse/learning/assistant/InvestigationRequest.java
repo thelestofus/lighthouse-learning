@@ -6,5 +6,5 @@ import java.util.List;
 import java.util.UUID;
 
 record InvestigationRequest(String question, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<HistoryTurn> history, AiPolicy policy,
-        @JsonInclude(JsonInclude.Include.NON_NULL) UUID scenarioId) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) UUID scenarioId, @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean spoken) {
 }

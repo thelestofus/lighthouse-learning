@@ -107,7 +107,8 @@ public class AssistantService {
         AiPrompts.Revision prompt = prompts.latest();
         AiPolicy resolved = policy.policy().withSections(prompt.resolve(policy.policy().sections()));
         UsageTracker usage = usages.start(owner, command, resolved.model(), prompt.revision(), policy.revision());
-        return new Prepared(new InvestigationRequest(command.question(), history, resolved, command.scenarioId()), usage);
+        return new Prepared(new InvestigationRequest(command.question(), history, resolved, command.scenarioId(),
+                Boolean.TRUE.equals(command.spoken())), usage);
     }
 
     private static void requireScenarioRole(ConversationOwner owner, AssistantQuestionCommand command) {

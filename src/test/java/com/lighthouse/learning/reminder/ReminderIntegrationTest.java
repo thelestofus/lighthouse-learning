@@ -39,6 +39,92 @@ class ReminderIntegrationTest extends AbstractRequestIntegrationTest {
     }
 
     @Test
+    void sendsFiftyThreeOverdueRemindersInTwoBatchesAndSkipsRepeats() throws Exception {
+        seedOverdueTeam(53);
+        sendOverdue(manager(), "first-batch", 53).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sent").value(53)).andExpect(jsonPath("$.batches").value(2));
+        sendOverdue(manager(), "first-batch", 53).andExpect(status().isCreated()).andExpect(jsonPath("$.sent").value(53));
+        sendOverdue(manager(), "another-batch", 53).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sent").value(0)).andExpect(jsonPath("$.alreadyNotified").value(53));
+        assertThat(count("notification")).isEqualTo(53);
+        assertThat(count("reminder")).isEqualTo(2);
+        assertThat(auditCount("REMINDER_SENT")).isEqualTo(2);
+        assertThat(jdbc.queryForList("SELECT count(*) FROM learning.reminder_recipient GROUP BY reminder_id", Integer.class))
+                .containsExactlyInAnyOrder(50, 3);
+    }
+
+    @Test
+    void skipsPreviousIndividualSendsAndRefusesAnUnexpectedScope() throws Exception {
+        send(manager(), "first-employee", DUE_BY, recipient(EMPLOYEE, DEADLINE)).andExpect(status().isCreated());
+        seedOverdueTeam(2);
+        sendOverdue(employee(), "employee-batch", 2).andExpect(status().isForbidden());
+        sendOverdue(manager(), "wrong-count", 1).andExpect(status().isConflict());
+        sendOverdue(manager(), "send-others", 2).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sent").value(1)).andExpect(jsonPath("$.alreadyNotified").value(1));
+        assertThat(count("notification")).isEqualTo(2);
+    }
+
+    @Test
+    void rollsBackTheEntireOverdueSendIfThereIsOnlyQuotaForOneBatch() throws Exception {
+        for (int index = 0; index < 4; index++) {
+            send(manager(), "previous-" + index, "2026-12-20", recipient(EMPLOYEE, DEADLINE)).andExpect(status().isCreated());
+        }
+        seedOverdueTeam(53);
+        sendOverdue(manager(), "over-quota", 53).andExpect(status().isTooManyRequests());
+        assertThat(count("notification")).isEqualTo(4);
+        assertThat(count("reminder")).isEqualTo(4);
+    }
+
+    @Test
+    void sendsOnlyTheRemainingFortyThreeAndExcludesCoursesThatAreNotOverdue() throws Exception {
+        List<UUID> team = seedOverdueTeam(53);
+        String[] previous = team.stream().limit(10).map(id -> recipient(id, "2026-01-01")).toArray(String[]::new);
+        send(manager(), "previous-ten", DUE_BY, previous).andExpect(status().isCreated());
+        sendOverdue(manager(), "remaining-team", 53).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sent").value(43)).andExpect(jsonPath("$.alreadyNotified").value(10))
+                .andExpect(jsonPath("$.batches").value(1));
+        assertThat(count("notification")).isEqualTo(53);
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT person_id) FROM learning.reminder_recipient", Integer.class))
+                .isEqualTo(53);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM learning.reminder_recipient WHERE courses LIKE '%OTHER%'", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void stopsWhenObligationsChangeBetweenTeamAndPersonQueries() throws Exception {
+        seedOverdueTeam(2);
+        complianceHasOpenCourse(SECOND_REPORT, FREE_COURSE, DEADLINE);
+        sendOverdue(manager(), "changed-team", 2).andExpect(status().isConflict());
+        assertThat(count("notification")).isZero();
+    }
+
+    private List<UUID> seedOverdueTeam(int size) {
+        List<UUID> ids = new ArrayList<>(List.of(EMPLOYEE, SECOND_REPORT));
+        while (ids.size() < size) {
+            UUID id = UUID.randomUUID();
+            insertPerson(id, id + "@example.invalid", MANAGER);
+            ids.add(id);
+        }
+        List<String> rows = new ArrayList<>();
+        for (UUID id : ids) {
+            rows.add("""
+                    {"id":"%s","overdueCount":1}""".formatted(id));
+            STUBS.reply(compliancePath(id), 200, """
+                    {"obligations":[{"courseId":"%s","state":"Non-Compliant","dueDate":"2026-01-01"},
+                    {"courseId":"OTHER","state":"At Risk","dueDate":"2026-12-18"}]}""".formatted(FREE_COURSE), Map.of());
+        }
+        STUBS.reply("/api/compliance/team", 200, """
+                {"rows":[%s]}""".formatted(String.join(",", rows)), Map.of());
+        return ids;
+    }
+
+    private ResultActions sendOverdue(RequestPostProcessor user, String key, int expectedPeople) throws Exception {
+        return mockMvc.perform(post("/api/learning/reminders/overdue").with(user).header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"dueBy":"%s","message":"Please finish it","expectedPeople":%d}""".formatted(DUE_BY, expectedPeople)));
+    }
+
+    @Test
     void notifiesOnlyTheRecipientsLeftInTheRequest() throws Exception {
         send(manager(), "key-send-0001", DUE_BY, recipient(EMPLOYEE, DEADLINE))
                 .andExpect(status().isCreated())

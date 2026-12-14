@@ -40,6 +40,9 @@ public class EvidenceReader {
         } catch (EvidenceStorageException exception) {
             operation.write("failed", Map.of("certificationId", certification.getCertificationId(),
                     "errorClass", exception.getClass().getName()));
+            if (exception instanceof EvidenceStorageException.MissingObject) {
+                throw ApiException.badGateway("evidence-missing", "The registered evidence file is missing from storage.");
+            }
             throw ApiException.badGateway("storage-unavailable", "The evidence could not be read. Try again later.");
         }
     }

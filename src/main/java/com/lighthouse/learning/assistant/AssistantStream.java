@@ -76,11 +76,11 @@ final class AssistantStream {
             write(progress(event));
             return End.INCOMPLETE;
         }
-        if ("delta".equals(type) && event.path("text").isString()) {
+        if (("delta".equals(type) || "speech".equals(type)) && event.path("text").isString()) {
             ObjectNode delta = mapper.createObjectNode();
-            delta.put(TYPE, "delta");
+            delta.put(TYPE, type);
             delta.put("text", event.path("text").asString());
-            if (event.path("charts").isArray()) {
+            if ("delta".equals(type) && event.path("charts").isArray()) {
                 delta.set("charts", event.get("charts"));
             }
             write(delta);

@@ -30,6 +30,38 @@ class AssistantActionsMigrationIntegrationTest extends AbstractMigrationIntegrat
     }
 
     @Test
+    void keepsTheDefaultActionLimitAndAllowsOnlyTheExplicitTeamReminderException() {
+        migrateTo("28");
+        migrateToLatest();
+        assertThat(jdbc.queryForObject("SELECT parts ->> 'actions' FROM migration_check.ai_prompt ORDER BY revision DESC LIMIT 1",
+                String.class)).contains("at most 10 items", "allOverduePeople", "Never use this for any subset");
+    }
+
+    @Test
+    void preservesAdminPromptWhenAddingTeamReminders() {
+        migrateTo("28");
+        jdbc.update("""
+                INSERT INTO migration_check.ai_prompt (revision, parts, published_by)
+                SELECT revision + 1, parts, 'operator' FROM migration_check.ai_prompt ORDER BY revision DESC LIMIT 1
+                """);
+        migrateToLatest();
+        assertThat(jdbc.queryForObject("SELECT published_by FROM migration_check.ai_prompt ORDER BY revision DESC LIMIT 1",
+                String.class)).isEqualTo("operator");
+    }
+
+    @Test
+    void preservesCustomTrainingPoliciesWhenAddingIfcamSync() {
+        migrateTo("26");
+        jdbc.update("""
+                INSERT INTO migration_check.ai_role_policy (role, revision, settings, published_by)
+                SELECT role, revision + 1, settings, 'operator'
+                FROM migration_check.ai_role_policy WHERE role = 'training' ORDER BY revision DESC LIMIT 1
+                """);
+        migrateToLatest();
+        assertThat(tools("training")).contains("create_path").doesNotContain("get_ifcam_sync", "run_ifcam_sync", "review_certification_files");
+    }
+
+    @Test
     void keepsAdminRestrictionsEvenWhenAFollowingMigrationPublishedTheLatestRevision() {
         migrateTo("19");
         jdbc.update("""

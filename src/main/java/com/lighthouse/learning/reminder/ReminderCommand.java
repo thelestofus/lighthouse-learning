@@ -10,7 +10,9 @@ import java.util.List;
 import java.util.UUID;
 
 public record ReminderCommand(@NotNull LocalDate dueBy, @NotBlank @Size(min = 1, max = 1000) String message,
-        @NotEmpty @Size(max = 50) List<@Valid @NotNull ReminderRecipientCommand> recipients) {
+        @NotEmpty @Size(max = MAX_RECIPIENTS) List<@Valid @NotNull ReminderRecipientCommand> recipients) {
+
+    static final int MAX_RECIPIENTS = 50;
 
     List<UUID> personIds() {
         return recipients.stream().map(ReminderRecipientCommand::personId).toList();
