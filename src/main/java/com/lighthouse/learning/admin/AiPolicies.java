@@ -27,7 +27,7 @@ public class AiPolicies {
             "manager", List.of("decide_request", "accept_recommendations", "enrol_course", "send_reminder", "assign_course", "assign_path",
                     "request_training", "register_certification", "mark_notifications_read"),
             "training", List.of("decide_request", "decide_certification", "accept_recommendations", "enrol_course",
-                    "assign_course", "assign_path", "request_training", "register_certification", "mark_notifications_read", "create_course",
+                    "assign_course", "assign_path", "create_path", "request_training", "register_certification", "mark_notifications_read", "create_course",
                     "update_course", "deactivate_course", "update_notification_settings", "set_approvers"),
             "finance", List.of("decide_request", "mark_notifications_read"));
     private static final Map<String, List<String>> SKILLS = Map.of(

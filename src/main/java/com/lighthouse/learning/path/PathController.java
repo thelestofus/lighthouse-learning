@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -43,14 +44,15 @@ public class PathController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('TRAINING')")
-    PathDefinition create(@Valid @RequestBody PathCommand command) {
-        return management.save(currentUser.require(), null, command);
+    PathDefinition create(@Valid @RequestBody PathCommand command,
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(min = 8, max = 64) String key) {
+        return management.create(currentUser.require(), command, key);
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('TRAINING')")
     PathDefinition edit(@PathVariable String id, @Valid @RequestBody PathCommand command) {
-        return management.save(currentUser.require(), id, command);
+        return management.edit(currentUser.require(), id, command);
     }
 
     @PostMapping("/{id}/assignments")

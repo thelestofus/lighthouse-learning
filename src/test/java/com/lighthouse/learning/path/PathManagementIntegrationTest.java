@@ -40,6 +40,24 @@ class PathManagementIntegrationTest extends AbstractRequestIntegrationTest {
     }
 
     @Test
+    void replaysCreationOnceWithoutAssigningAndRejectsDifferentPayloadsForTheSameKey() throws Exception {
+        String key = "test-path-creation";
+        String first = mockMvc.perform(post(PATHS).with(training()).header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON).content(NEW_PATH))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(first, "$.pathId");
+        mockMvc.perform(post(PATHS).with(training()).header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON).content(NEW_PATH))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.pathId").value(id))
+                .andExpect(jsonPath("$.modules[1].mandatory").value(false));
+        mockMvc.perform(post(PATHS).with(training()).header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON).content(NEW_PATH.replace("Onboarding", "Other")))
+                .andExpect(status().isConflict());
+        assertThat(count("learning_path")).isOne();
+        assertThat(count("path_assignment")).isZero();
+    }
+
+    @Test
     void assignsOnceAndPreservesTheOriginalDeadlineAndCompletionEvidence() throws Exception {
         String id = create();
         jdbc.update("INSERT INTO learning.module_completion VALUES (?, 'C-FREE', 'A1', '2025-01-01')", EMPLOYEE);

@@ -5,6 +5,7 @@ import com.lighthouse.learning.catalog.CourseService;
 import com.lighthouse.learning.catalog.CourseView;
 import com.lighthouse.learning.people.Person;
 import com.lighthouse.learning.platform.audit.AuditService;
+import com.lighthouse.learning.platform.idempotency.IdempotencyService;
 import com.lighthouse.learning.platform.security.AuthenticatedUser;
 import com.lighthouse.learning.platform.web.ApiException;
 import com.lighthouse.learning.platform.web.PageView;
@@ -30,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PathManagementService {
 
+    private static final String CREATE_SCOPE = "path.create";
+    private final IdempotencyService idempotency;
     private final LearningPathRepository paths;
     private final LearningPathModuleRepository modules;
     private final PathAssignmentRepository assignments;
@@ -76,9 +79,33 @@ public class PathManagementService {
     }
 
     @Transactional
-    public PathDefinition save(AuthenticatedUser user, String id, PathCommand command) {
+    public PathDefinition create(AuthenticatedUser user, PathCommand command, String key) {
+        if (command.revision() != null) throw ApiException.badRequest("A new path cannot have a revision.");
+        if (key == null) return save(user, null, command);
+        if (!paths.tryLockCreation(CREATE_SCOPE + ":" + user.subject() + ":" + key)) {
+            throw ApiException.conflict("This path is already being created.");
+        }
+        var previous = idempotency.replay(user.subject(), key, CREATE_SCOPE, PathDefinition.class);
+        if (previous.isPresent()) {
+            PathDefinition path = previous.get();
+            var original = path.modules().stream().map(item -> new PathCommand.Module(item.courseId(), item.mandatory())).toList();
+            if (!path.title().equals(command.title().strip()) || !original.equals(command.modules())) {
+                throw ApiException.conflict("This idempotency key belongs to a different path definition.");
+            }
+            return path;
+        }
+        PathDefinition created = save(user, null, command);
+        idempotency.remember(user.subject(), key, CREATE_SCOPE, created);
+        return created;
+    }
+
+    @Transactional
+    public PathDefinition edit(AuthenticatedUser user, String id, PathCommand command) {
+        return save(user, id, command);
+    }
+
+    private PathDefinition save(AuthenticatedUser user, String id, PathCommand command) {
         boolean creating = id == null;
-        if (creating && command.revision() != null) throw ApiException.badRequest("A new path cannot have a revision.");
         List<String> ids = command.modules().stream().map(PathCommand.Module::courseId).distinct().toList();
         if (ids.size() != command.modules().size()) throw ApiException.badRequest("Each course can only appear once.");
         if (command.modules().stream().noneMatch(PathCommand.Module::mandatory)) {
