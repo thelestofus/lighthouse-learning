@@ -42,19 +42,14 @@ class PathsImporter implements DatasetImporter {
         if (pathId.isEmpty() || moduleId.isEmpty() || courseId.isEmpty() || mandatory.isEmpty()) {
             return ImportOutcome.SKIPPED;
         }
-        boolean pathChanged = savePath(pathId.get(), record.text("PathName").orElse(pathId.get()));
+        Optional<LearningPath> existing = paths.findForUpdate(pathId.get());
+        String title = record.text("PathName").orElseGet(() -> existing.map(LearningPath::getName).orElse(pathId.get()));
+        LearningPath path = existing.orElseGet(() -> paths.save(new LearningPath(pathId.get(), title)));
+        boolean pathChanged = existing.isEmpty() || path.rename(title);
         int sequence = record.integer("Sequence").orElse(record.rowNumber());
         boolean moduleChanged = saveModule(pathId.get(), moduleId.get(), courseId.get(), mandatory.get(), sequence);
+        if (existing.isPresent() && (pathChanged || moduleChanged)) path.changed();
         return pathChanged || moduleChanged ? ImportOutcome.APPLIED : ImportOutcome.UNCHANGED;
-    }
-
-    private boolean savePath(String pathId, String name) {
-        Optional<LearningPath> existing = paths.findById(pathId);
-        if (existing.isPresent()) {
-            return existing.get().rename(name);
-        }
-        paths.save(new LearningPath(pathId, name));
-        return true;
     }
 
     private boolean saveModule(String pathId, String moduleId, String courseId, boolean mandatory, int sequence) {

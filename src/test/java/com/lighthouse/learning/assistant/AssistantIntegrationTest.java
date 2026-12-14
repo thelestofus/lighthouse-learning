@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.lighthouse.learning.request.AbstractRequestIntegrationTest;
 import com.lighthouse.learning.support.StubServices;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -397,6 +398,59 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
     }
 
     @Test
+    void cancelsOnlyAsTheAuthenticatedCaller() throws Exception {
+        UUID id = UUID.randomUUID();
+        String path = INVESTIGATIONS + "/" + id + "/cancel";
+        STUBS.reply(path, 200, "{}", Map.of());
+        String cancel = "/api/learning/assistant/questions/" + id + "/cancel";
+        mockMvc.perform(post(cancel).with(asUser("operator", "ROLE_ADMIN"))).andExpect(status().isForbidden());
+        mockMvc.perform(post(cancel).with(employee())).andExpect(status().isNoContent());
+        assertThat(STUBS.received(path)).hasSize(1);
+        StubServices.Received forwarded = STUBS.received(path).get(0);
+        assertThat(forwarded.header("Authorization")).isEqualTo("Bearer service-token");
+        assertThat(forwarded.header("X-User-Authorization")).isEqualTo("Bearer token");
+    }
+
+    @Test
+    void cancellationStopsBeforeStorageAndLeavesTheConversationUsable() throws Exception {
+        String answer = "{\"type\":\"answer\"," + ANSWER.substring(1) + "\n";
+        STUBS.reply(STREAM, 200, answer, Map.of());
+        String id = conversationIdOf(streamed(askStreaming(employee(), "First question")));
+        STUBS.reply(STREAM, 200, PROGRESS + "\n{\"type\":\"cancelled\"}\n" + answer, Map.of());
+        assertThat(streamed(streamInConversation("Ignore this", id))).doesNotContain("answer", "error");
+        assertThat(count("assistant_turn")).isOne();
+        assertThat(count("assistant_usage")).isOne();
+        STUBS.reply(STREAM, 200, answer, Map.of());
+        assertThat(conversationIdOf(streamed(streamInConversation("Next question", id)))).isEqualTo(id);
+        assertThat(STUBS.received(STREAM).get(2).body()).contains("First question").doesNotContain("Ignore this");
+        assertThat(count("assistant_turn")).isEqualTo(2);
+    }
+
+    private ResultActions streamInConversation(String question, String id) throws Exception {
+        return mockMvc.perform(post("/api/learning/assistant/questions").with(employee())
+                .header("X-Correlation-Id", UUID.randomUUID().toString())
+                .header("Accept", "application/x-ndjson, application/json")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"question\":\"%s\",\"conversationId\":\"%s\"}".formatted(question, id)));
+    }
+
+    @Test
+    void forwardsTextAndChartsButOnlyStoresTheCompletedAnswer() throws Exception {
+        String delta = "{\"type\":\"delta\",\"text\":\"Olá 🌊\",\"charts\":[{\"id\":\"c1\"}],\"toolCalls\":[{}],\"usage\":{}}";
+        STUBS.reply(STREAM, 200, delta + "\n{\"type\":\"delta\",\"text\":42}\n{\"type\":\"answer\"," + ANSWER.substring(1) + "\n", Map.of());
+
+        String[] lines = streamed(askStreaming(employee(), "What is due soon?")).strip().split("\n");
+
+        assertThat(lines).hasSize(2);
+        assertThat((String) JsonPath.read(lines[0], "$.text")).isEqualTo("Olá 🌊");
+        assertThat((String) JsonPath.read(lines[0], "$.charts[0].id")).isEqualTo("c1");
+        assertThat(lines[0]).doesNotContain("toolCalls", "usage", "turnId");
+        String id = JsonPath.read(lines[1], "$.conversationId");
+        assertThat(jdbc.queryForObject("SELECT answer FROM learning.assistant_turn WHERE conversation_id = ?::uuid", String.class,
+                id)).contains("Two courses are due").doesNotContain("Olá");
+    }
+
+    @Test
     void streamsProgressThenTheStoredAnswerWithItsConversation() throws Exception {
         STUBS.reply(STREAM, 200, PROGRESS + "\n" + "{\"type\":\"answer\"," + ANSWER.substring(1) + "\n", Map.of());
 
@@ -541,7 +595,7 @@ class AssistantIntegrationTest extends AbstractRequestIntegrationTest {
         return mockMvc.perform(asyncDispatch(result))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "application/x-ndjson"))
-                .andReturn().getResponse().getContentAsString();
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
     @Test

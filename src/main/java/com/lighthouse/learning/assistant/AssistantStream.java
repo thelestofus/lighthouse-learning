@@ -14,6 +14,7 @@ final class AssistantStream {
 
     enum End {
         ANSWERED,
+        CANCELLED,
         FAILED,
         INCOMPLETE
     }
@@ -68,8 +69,21 @@ final class AssistantStream {
 
     private End handle(JsonNode event, Function<ObjectNode, JsonNode> onAnswer) throws IOException {
         String type = event.path(TYPE).asString("");
+        if ("cancelled".equals(type)) {
+            return End.CANCELLED;
+        }
         if ("progress".equals(type)) {
             write(progress(event));
+            return End.INCOMPLETE;
+        }
+        if ("delta".equals(type) && event.path("text").isString()) {
+            ObjectNode delta = mapper.createObjectNode();
+            delta.put(TYPE, "delta");
+            delta.put("text", event.path("text").asString());
+            if (event.path("charts").isArray()) {
+                delta.set("charts", event.get("charts"));
+            }
+            write(delta);
             return End.INCOMPLETE;
         }
         if ("answer".equals(type) && event instanceof ObjectNode answer) {

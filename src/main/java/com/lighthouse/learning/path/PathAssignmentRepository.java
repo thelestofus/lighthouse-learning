@@ -14,4 +14,6 @@ interface PathAssignmentRepository extends JpaRepository<PathAssignment, String>
     Page<PathAssignment> findByPersonIdIn(Collection<UUID> personIds, Pageable pageable);
 
     boolean existsByPersonIdAndPathId(UUID personId, String pathId);
+
+    List<PathAssignment> findByPersonIdAndPathIdIn(UUID personId, Collection<String> pathIds);
 }

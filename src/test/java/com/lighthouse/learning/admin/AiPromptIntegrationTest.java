@@ -80,6 +80,22 @@ class AiPromptIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void seedsReportGuidanceAndOffersBuildReportToEveryRoleThatQueriesData() {
+        Map<String, Object> parts = JsonPath.read((String) jdbc.queryForMap("SELECT parts::text AS parts FROM learning.ai_prompt WHERE revision = 1").get("parts"), "$");
+
+        assertThat((String) parts.get("formatting")).contains(
+                "- For a report or dashboard on one of the topics of {{reportTool}}, call {{reportTool}} first with the report that fits",
+                "- After {{reportTool}}, call {{chartTool}} only for what its report does not cover.",
+                "do not rebuild the charts {{reportTool}} lists as skipped.\n- A report or dashboard built with {{chartTool}} has 3 to 6 charts");
+        assertThat(jdbc.queryForList("""
+                SELECT p.role FROM learning.ai_role_policy p
+                WHERE p.revision = (SELECT max(revision) FROM learning.ai_role_policy WHERE role = p.role)
+                  AND p.published_by = 'system' AND (p.settings -> 'tools') ? 'build_report' AND (p.settings -> 'tools') ? 'build_chart'
+                ORDER BY p.role
+                """, String.class)).containsExactly("employee", "finance", "manager", "training");
+    }
+
+    @Test
     void letsTheAssistantSuggestCatalogueCoursesAndMentionLimitedAccessOnlyWithoutRows() {
         Map<String, Object> parts = JsonPath.read((String) jdbc.queryForMap("SELECT parts::text AS parts FROM learning.ai_prompt WHERE revision = 1").get("parts"), "$");
 

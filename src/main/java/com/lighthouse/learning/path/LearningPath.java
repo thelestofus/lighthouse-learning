@@ -20,6 +20,12 @@ class LearningPath {
 
     private String name;
 
+    private long revision;
+
+    void changed() {
+        revision++;
+    }
+
     LearningPath(String pathId, String name) {
         this.pathId = pathId;
         this.name = name;

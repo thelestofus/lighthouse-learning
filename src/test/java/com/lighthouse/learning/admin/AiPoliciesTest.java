@@ -42,10 +42,10 @@ class AiPoliciesTest {
     @Test
     void offersEachRoleTheActionsItsLighthouseEndpointsAllow() {
         AiPolicies stubbed = new AiPolicies(mock(JdbcClient.class, RETURNS_DEEP_STUBS), mapper, mock(CurrentUser.class), "default");
-        assertThat(stubbed.editor("employee").tools()).containsExactly("list_views", "describe_view", "run_sql", "build_chart", "get_evidence",
-                "accept_recommendations", "enrol_course", "request_training", "register_certification", "mark_notifications_read");
-        assertThat(stubbed.editor("finance").tools()).containsExactly("list_views", "describe_view", "run_sql", "build_chart", "get_evidence",
-                "decide_request", "mark_notifications_read");
+        assertThat(stubbed.editor("employee").tools()).containsExactly("list_views", "describe_view", "run_sql", "build_chart", "build_report",
+                "get_evidence", "accept_recommendations", "enrol_course", "request_training", "register_certification", "mark_notifications_read");
+        assertThat(stubbed.editor("finance").tools()).containsExactly("list_views", "describe_view", "run_sql", "build_chart", "build_report",
+                "get_evidence", "decide_request", "mark_notifications_read");
         assertThat(stubbed.editor("training").tools()).contains("get_person_kpis", "create_course", "update_course",
                 "deactivate_course", "assign_course", "update_notification_settings", "set_approvers").doesNotContain("send_reminder");
         assertThat(stubbed.editor("manager").tools()).contains("assign_course", "send_reminder").doesNotContain("update_course",
