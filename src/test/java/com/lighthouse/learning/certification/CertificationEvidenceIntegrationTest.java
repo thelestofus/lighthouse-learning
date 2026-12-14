@@ -91,6 +91,21 @@ class CertificationEvidenceIntegrationTest extends AbstractCertificationIntegrat
     }
 
     @Test
+    void distinguishesMissingStoredFilesFromUnavailableStorage() throws Exception {
+        String id = registerWithFileAndGetId();
+        storage.delete(column(id, "evidence_object_key"));
+
+        mockMvc.perform(get("/api/learning/certifications/" + id + "/document-reading?language=en").with(training()))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.type").value("https://lighthouse.local/problems/evidence-missing"));
+
+        storage.failAll(true);
+        mockMvc.perform(get("/api/learning/certifications/" + id + "/evidence").with(training()))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.type").value("https://lighthouse.local/problems/storage-unavailable"));
+    }
+
+    @Test
     void refusesToServeEvidenceWhoseChecksumNoLongerMatches() throws Exception {
         String id = registerWithFileAndGetId();
         storage.tamper(column(id, "evidence_object_key"), "tampered".getBytes());

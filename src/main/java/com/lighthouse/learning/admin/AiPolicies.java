@@ -16,16 +16,19 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class AiPolicies {
 
-    private static final List<String> READ_TOOLS = List.of("list_views", "describe_view", "run_sql", "build_chart", "get_evidence");
-    private static final Map<String, List<String>> ROLE_READ_TOOLS = Map.of("training", List.of("get_person_kpis"));
+    private static final List<String> READ_TOOLS = List.of("list_views", "describe_view", "run_sql", "build_chart", "build_report",
+            "get_evidence");
+    private static final Map<String, List<String>> ROLE_READ_TOOLS = Map.of(
+            "manager", List.of("list_learning_paths"),
+            "training", List.of("get_person_kpis", "list_learning_paths", "get_ifcam_sync", "review_certification_files"));
     private static final Map<String, List<String>> ACTION_TOOLS = Map.of(
             "employee", List.of("accept_recommendations", "enrol_course", "request_training", "register_certification",
                     "mark_notifications_read"),
-            "manager", List.of("decide_request", "accept_recommendations", "enrol_course", "send_reminder", "assign_course",
+            "manager", List.of("decide_request", "accept_recommendations", "enrol_course", "send_reminder", "assign_course", "assign_path",
                     "request_training", "register_certification", "mark_notifications_read"),
             "training", List.of("decide_request", "decide_certification", "accept_recommendations", "enrol_course",
-                    "assign_course", "request_training", "register_certification", "mark_notifications_read", "create_course",
-                    "update_course", "deactivate_course", "update_notification_settings", "set_approvers"),
+                    "assign_course", "assign_path", "create_path", "request_training", "register_certification", "mark_notifications_read", "create_course",
+                    "update_course", "deactivate_course", "update_notification_settings", "set_approvers", "run_ifcam_sync"),
             "finance", List.of("decide_request", "mark_notifications_read"));
     private static final Map<String, List<String>> SKILLS = Map.of(
             "employee", List.of("ACCEPT_RECOMMENDATIONS"),

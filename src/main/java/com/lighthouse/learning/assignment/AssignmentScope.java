@@ -14,11 +14,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-class AssignmentScope {
+public class AssignmentScope {
 
     private final PeopleDirectory directory;
 
-    void requireAssignable(LighthouseRole role, Person assigner, Collection<UUID> personIds) {
+    public void requireAssignable(LighthouseRole role, Person assigner, Collection<UUID> personIds) {
         if (role == LighthouseRole.MANAGER) {
             requireDirectReports(assigner, personIds);
         } else {

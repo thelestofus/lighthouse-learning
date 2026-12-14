@@ -39,6 +39,14 @@ public class ReminderController {
         return reminders.send(currentUser.require(), currentPerson.require(), token.getTokenValue(), idempotencyKey, command);
     }
 
+    @PostMapping("/overdue")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('MANAGER')")
+    OverdueReminderResult sendOverdue(@AuthenticationPrincipal Jwt token, @Valid @RequestBody OverdueReminderCommand command,
+            @RequestHeader("Idempotency-Key") @Size(min = 8, max = 64) String idempotencyKey) {
+        return reminders.sendOverdue(currentUser.require(), currentPerson.require(), token.getTokenValue(), idempotencyKey, command);
+    }
+
     @GetMapping("/sent")
     @PreAuthorize("hasRole('MANAGER')")
     PageView<ReminderView> sent(@RequestParam(defaultValue = "0") @Min(0) int page,

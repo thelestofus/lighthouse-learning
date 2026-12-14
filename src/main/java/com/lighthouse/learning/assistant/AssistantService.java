@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +43,7 @@ public class AssistantService {
     private final AiPolicies policies;
     private final AiPrompts prompts;
     private final RestClient integrationsRestClient;
+    private final RestClient integrationsAdminRestClient;
     private final ServiceTokenClient serviceTokens;
     private final ConversationStore conversations;
     private final JsonMapper mapper;
@@ -68,6 +70,23 @@ public class AssistantService {
         }
     }
 
+    public void cancel(String userToken, UUID requestId) {
+        OperationLog operation = OperationLog.start(log, "assistant.cancel");
+        try {
+            integrationsAdminRestClient.post()
+                    .uri(INVESTIGATIONS_PATH + "/{id}/cancel", requestId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceTokens.bearer())
+                    .header(USER_AUTHORIZATION, "Bearer " + userToken)
+                    .header(CorrelationId.HEADER, CorrelationId.current())
+                    .retrieve()
+                    .toBodilessEntity();
+            operation.success(Map.of("dependency", "integrations"));
+        } catch (RestClientException | IllegalStateException exception) {
+            operation.write("failed", Map.of("dependency", "integrations", "errorClass", exception.getClass().getName()));
+            throw unavailable();
+        }
+    }
+
     public ResponseBodyEmitter askStreaming(String userToken, ConversationOwner owner, AssistantQuestionCommand command) {
         Prepared prepared = prepare(owner, command);
         OperationLog operation = OperationLog.start(log, "assistant.ask");
@@ -88,7 +107,8 @@ public class AssistantService {
         AiPrompts.Revision prompt = prompts.latest();
         AiPolicy resolved = policy.policy().withSections(prompt.resolve(policy.policy().sections()));
         UsageTracker usage = usages.start(owner, command, resolved.model(), prompt.revision(), policy.revision());
-        return new Prepared(new InvestigationRequest(command.question(), history, resolved, command.scenarioId()), usage);
+        return new Prepared(new InvestigationRequest(command.question(), history, resolved, command.scenarioId(),
+                Boolean.TRUE.equals(command.spoken())), usage);
     }
 
     private static void requireScenarioRole(ConversationOwner owner, AssistantQuestionCommand command) {
@@ -122,10 +142,13 @@ public class AssistantService {
     private void relay(ClientHttpResponse response, ResponseBodyEmitter emitter, ConversationOwner owner, AssistantQuestionCommand command,
             OperationLog operation, UsageTracker usage) {
         AssistantStream stream = new AssistantStream(mapper, line -> emitter.send(line, MediaType.APPLICATION_NDJSON));
+        AssistantStream.End end = AssistantStream.End.INCOMPLETE;
         try (response) {
-            AssistantStream.End end = stream.relay(response.getBody(), answer -> remember(owner, command, answer, usage));
+            end = stream.relay(response.getBody(), answer -> remember(owner, command, answer, usage));
             if (end == AssistantStream.End.ANSWERED) {
                 operation.success(Map.of("dependency", "integrations", "mode", "stream"));
+            } else if (end == AssistantStream.End.CANCELLED) {
+                operation.write("cancelled", Map.of("dependency", "integrations"));
             } else if (end == AssistantStream.End.FAILED) {
                 operation.write("failed", Map.of("dependency", "integrations", "errorClass", "UpstreamError"));
             } else {
@@ -136,7 +159,9 @@ public class AssistantService {
             operation.write("failed", Map.of("dependency", "integrations", "errorClass", exception.getClass().getName()));
             sendError(stream);
         } finally {
-            usage.finish(UsageOutcome.FAILED);
+            if (end != AssistantStream.End.CANCELLED) {
+                usage.finish(UsageOutcome.FAILED);
+            }
             emitter.complete();
         }
     }

@@ -57,7 +57,7 @@ public final class StubServices {
     private void handle(HttpExchange exchange) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String path = exchange.getRequestURI().getPath();
-        received.add(new Received(path, singleValues(exchange), body));
+        received.add(new Received(path, singleValues(exchange), body, exchange.getRequestURI().getRawQuery()));
         Reply reply = replies.getOrDefault(path, new Reply(404, "{}", Map.of()));
         byte[] payload = reply.body().getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -73,7 +73,7 @@ public final class StubServices {
         return headers;
     }
 
-    public record Received(String path, Map<String, String> headers, String body) {
+    public record Received(String path, Map<String, String> headers, String body, String query) {
 
         public String header(String name) {
             return headers.entrySet().stream().filter(entry -> entry.getKey().equalsIgnoreCase(name))

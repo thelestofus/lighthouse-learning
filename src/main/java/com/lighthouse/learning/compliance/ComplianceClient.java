@@ -32,6 +32,22 @@ public class ComplianceClient {
         }
     }
 
+    public List<TeamMember> overdueTeam(String userToken) {
+        try {
+            Team team = complianceRestClient.get()
+                    .uri("/api/compliance/team")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
+                    .retrieve()
+                    .body(Team.class);
+            if (team == null || team.rows() == null) {
+                throw unavailable();
+            }
+            return team.rows().stream().filter(member -> member.overdueCount() > 0).toList();
+        } catch (RestClientException exception) {
+            throw unavailable();
+        }
+    }
+
     public Set<String> ownObligationCourseIds(String userToken) {
         try {
             OwnObligations own = complianceRestClient.get()
@@ -52,7 +68,17 @@ public class ComplianceClient {
         return ApiException.serviceUnavailable("compliance-unavailable", "The compliance data is not available right now.");
     }
 
-    public record Obligation(String courseId, LocalDate dueDate, LocalDate completedOn) {
+    private record Team(List<TeamMember> rows) {
+    }
+
+    public record TeamMember(UUID id, int overdueCount) {
+    }
+
+    public record Obligation(String courseId, LocalDate dueDate, LocalDate completedOn, String state) {
+
+        public boolean isOverdue() {
+            return isOpen() && "Non-Compliant".equals(state);
+        }
 
         public boolean isOpen() {
             return completedOn == null;

@@ -59,6 +59,13 @@ public class AssistantController {
                 .body(assistant.askStreaming(token.getTokenValue(), owner(), command));
     }
 
+    @PostMapping("/questions/{requestId}/cancel")
+    @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'TRAINING', 'FINANCE')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void cancel(@AuthenticationPrincipal Jwt token, @PathVariable UUID requestId) {
+        assistant.cancel(token.getTokenValue(), requestId);
+    }
+
     @GetMapping("/conversations")
     @PreAuthorize("hasAnyRole('EMPLOYEE', 'MANAGER', 'TRAINING', 'FINANCE')")
     PageView<ConversationSummaryView> list(@RequestParam(defaultValue = "0") @Min(0) int page,
